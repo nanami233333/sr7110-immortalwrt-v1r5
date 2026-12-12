@@ -23,6 +23,7 @@ cat > "$z/base-files/lib/upgrade/platform.sh" <<'GUARD'
 platform_check_image() { echo 'SR7110 requires device-specific A/B packaging' >&2; return 1; }
 platform_do_upgrade() { return 1; }
 GUARD
+cp "$base"/package/kernel/linux/modules/{crypto,lib}.mk package/kernel/linux/modules/
 git apply "$here/symvers.patch"
 cp "$here"/500-*.patch package/kernel/mac80211/patches/build/
 cp "$here/../wireless/patches/100-sr7110-mt7992-eeprom.patch" package/kernel/mt76/patches/0900-sr7110-eeprom.patch
@@ -34,6 +35,8 @@ for num in 100-fstools 200 201 202 203 204 205; do
     cp "$base/package/system/fstools/patches/$num"-*.patch package/system/fstools/patches/
 done
 sed -i 's/\.owrt/.isto/g' package/system/fstools/patches/20[0-5]-*.patch
+# The shared overlay patch links block-mount against libfstools.
+sed -i '/DEPENDS:=+ubox .* +blkid$/s/$/ +fstools/' package/system/fstools/Makefile
 cp "$here/profile" .config
 printf 'CONFIG_EXTERNAL_KERNEL_TREE="%s"\n' "$kernel" >>.config
 if [[ -L package/feeds/luci/luci-app-weechat ]]; then ./scripts/feeds uninstall luci-app-weechat; fi

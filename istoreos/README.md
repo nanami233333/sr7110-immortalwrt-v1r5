@@ -7,7 +7,7 @@
 在 Linux 原生文件系统中使用独立目录，路径不要含空格。需要 OpenWrt 构建依赖、Bash、Python 3、Git 和 rsync。三个本地输入如下。
 
 - `PORT` 指向这个仓库。iStoreOS 上游固定到 `d981564d7e2fd77612a948f983dc4815c374f888`，软件源版本见 [feeds.conf](feeds.conf)。
-- `BASE` 指向已准备的 V1R5 ImmortalWrt 构建树，包含 ZTE 的 6.18 配置、两份本地 PPU 微码、共享卷 fstools 补丁 100 和 200–205。只读使用。原版上游检出不含这些板级输入。
+- `BASE` 指向已准备的 V1R5 ImmortalWrt 构建树，包含 ZTE 的 6.18 配置、适用于该版本的 crypto.mk 和 lib.mk 模块清单、两份本地 PPU 微码、共享卷 fstools 补丁 100 和 200–205。只读使用。原版上游检出不含这些板级输入。
 - `KERNEL` 指向独立、干净的 ZX279133 Linux 6.18.38 源码副本，含厂商网卡、NPU、闪存和 PHY 驱动。禁止指向 V1R5 在用的源码目录。需要清理时仅在独立副本执行 `make ARCH=arm64 mrproper`。准备脚本会在 iStoreOS 树内复制本机微码，勿上传该目录。
 
 ```sh
@@ -32,6 +32,19 @@ bash "$PORT/istoreos/verify.sh"
 [板级文件](stage.sh) 使用白名单。默认 LAN 为 192.168.5.1，物理 LAN1 为 eth0，WAN 为 lan1。每次暂存生成随机无线密钥，首启用有线连接设置管理密码及无线密码。原机的上级 Wi-Fi 凭据、Nikki 订阅和软件包不会随源码迁移。固件、编译目录和日志按敏感数据保管。
 
 iStoreOS 的写入目录为 `/overlay/.isto`，V1R5 为 `/overlay/.owrt`，二者共用 30 MiB rootfs_data。切换系统后先核实可用空间。不要格式化共享分区。保留 B 分区布局校验、RAM 启动保护和通用升级拒绝逻辑。未验证恢复出厂设置、系统升级和商店内核模块兼容性。只安装与本次内核 ABI、签名和架构匹配的包。
+
+## 离线构建结果
+
+在上述固定版本上完成了一次完整编译。Linux 6.18.38 的 ARM64 Image 为 19,294,216 字节。最终内核包含 ZX279133 卸载初始化、流表和端口统计函数。解包检查通过，包含 iStore、Argon、MT7992 固件、PPPoE 和 nftables 卸载模块。11 项本地测试通过。设备树编译仍有时钟、复位、GPIO 等警告，实机启动和运行尚待验证。
+
+在编译树中运行以下命令，可将本次验证的组件导出到一个尚不存在的私有目录。目录包含无线密钥和本地微码，请勿上传。
+
+```sh
+COMPONENT_DIR="$HOME/sr7110-offline-only" bash "$PORT/istoreos/verify.sh"
+(cd "$HOME/sr7110-offline-only" && sha256sum -c SHA256SUMS)
+```
+
+离线 FIT 包含内核及持久化 B 槽设备树，未包含 RAM 测试所需的 initramfs。本次 FIT 为 5,697,704 字节，距 `0x5fffdf` 限制还有 593,719 字节。已验证解压后内核一致、设备树格式、加载地址和内存范围。SquashFS 为 13,791,200 字节，计入预留头后也在 B 槽窗口内。每次生成的密钥和构建内容可能不同，请使用当次导出的校验表。组件没有原厂外层封装，不能直接刷入。
 
 ## NPU 验收
 
