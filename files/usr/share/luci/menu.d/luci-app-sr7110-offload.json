@@ -1,0 +1,8 @@
+{
+  "admin/network/sr7110-offload": {
+    "title": "Turbo ACC / NPU",
+    "order": 85,
+    "action": { "type": "cbi", "path": "turboacc" },
+    "depends": { "acl": [ "sr7110-offload" ] }
+  }
+}

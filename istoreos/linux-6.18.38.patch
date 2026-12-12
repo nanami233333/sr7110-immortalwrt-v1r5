@@ -1,0 +1,22 @@
+--- a/drivers/phy/zte/phy-zx279133-pon-serdes.c
++++ b/drivers/phy/zte/phy-zx279133-pon-serdes.c
+@@ -316,8 +316,6 @@
+ 	ret = 0;
+ 	goto out_unlock;
+
+-err_assert_reset:
+-	reset_control_bulk_assert(ARRAY_SIZE(priv->resets), priv->resets);
+ err_disable_clk:
+ 	zx279133_pon_serdes_restore_pll(priv);
+ 	clk_disable_unprepare(priv->pclk);
+--- a/net/netfilter/nf_flow_table_offload.c
++++ b/net/netfilter/nf_flow_table_offload.c
+@@ -1023,7 +1023,7 @@
+ 				       stats[1].pkts, stats[1].bytes);
+ 	}
+
+-	for (dir = 0; dir < FLOW_OFFLOAD_DIR_MAX; dir++) {
++	for (dir = 0; dir <= FLOW_OFFLOAD_DIR_REPLY; dir++) {
+ 		if (!stats[dir].pkts)
+ 			continue;
+ 		nf_flow_encap_tx_acct(offload->flow, dir, stats[dir].pkts,

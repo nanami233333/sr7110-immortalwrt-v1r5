@@ -179,6 +179,43 @@ function get_eth_info(u) {
 	};
 }
 
+function npu_sample(fp, flows, ft, nikki) {
+	let ports = match(fp, /^R2257 native ([01]) probe [01] fault ([01]) prepared ([01]) /);
+	let live = !!match(ft, /flowtable\s+ft\s*\{/);
+	let hw = live && !!match(ft, /flags\s+offload[;\s}]/);
+	let valid = !!match(flows, /^R2079 tc replace \d+ ok \d+ reject \d+ /);
+	let n = { prepared: ports?.[3] == '1', native: ports?.[1] == '1', fault: ports?.[2] == '1',
+		ports_readable: !!ports, flows_readable: valid, hw_flag_live: hw, ft_active: live,
+		active_flows: 0, pppoe_flows: 0, refused: 0, sampled: 0, hits: 0, hw_packets: 0, hw_bytes: 0 };
+	if (valid) {
+		for (let row in split(flows, '\n')) {
+			if (match(row, /^[0-9a-f]{32} lan refused pppoe$/)) {
+				n.refused++;
+				continue;
+			}
+			let m = match(row, /^[0-9a-f]{32} (lan|up|down) (full|multi) wanid \d+ pppoe ([01]) snat [01] age \d+ (ddr \d+|zcam \d+\/\d+\/\d+)( stat \d+ packets (\d+) bytes (\d+))? engines \d+\/\d+ egress_ppu \d+ response [0-9a-f]{64}$/);
+			if (!m) continue;
+			n.active_flows++;
+			if (m[3] == '1') n.pppoe_flows++;
+			if (!m[5]) continue;
+			n.sampled++;
+			n.hw_packets += +m[6];
+			n.hw_bytes += +m[7];
+			if (+m[6] > 0) n.hits++;
+		}
+	}
+	let state = nikki ? (live ? 'conflict' : 'proxy') :
+		!ports ? 'unknown' : n.fault ? 'error' : !n.prepared ? 'waiting' :
+		!hw ? (live ? 'bypassed' : 'disabled') : !valid ? 'unknown' :
+		n.hits ? 'active' : n.active_flows ? 'installed' : 'standby';
+	n.state = state;
+	n.reason = { conflict: 'Nikki 已开启，但仍检测到 fw4 流表，请检查卸载策略', proxy: 'Nikki 已开启，策略要求关闭软硬件卸载',
+		unknown: '驱动统计不可用，请检查 debugfs 和驱动版本', error: '驱动报告硬件故障', waiting: '等待驱动初始化',
+		bypassed: 'fw4 流表未启用硬件卸载', disabled: '未检测到 fw4 流表', active: '当前表项有硬件转发记录',
+		installed: '已下发表项，尚无硬件包计数证据', standby: '等待可卸载的转发连接' }[state];
+	return n;
+}
+
 function get_offload_info(u, wifi_info) {
 	let fw_sw = false;
 	let fw_hw = false;
@@ -192,9 +229,6 @@ function get_offload_info(u, wifi_info) {
 
 	// Parse NPU debugfs & dynamic WAN PPU engines
 	let fp = rtxt('/sys/kernel/debug/zx279133-flow-ports');
-	let npu_prepared = index(fp, 'prepared 1') >= 0;
-	let npu_fault = index(fp, 'fault 0') < 0 && length(fp) > 0;
-	let npu_native = index(fp, 'native 1') >= 0;
 	let m_wpc = match(fp, /wan_pc\s+(\d+)/);
 	let wan_pc = m_wpc ? +m_wpc[1] : null;
 	let wan_ports_live = rtxt('/sys/devices/platform/soc/19000000.ethernet/wan_ports');
@@ -206,38 +240,18 @@ function get_offload_info(u, wifi_info) {
 	}
 
 	let flows_txt = readfile('/sys/kernel/debug/zx279133-flows') || '';
-	let flow_lines = split(flows_txt, '\n');
-	let hdr = length(flow_lines) ? flow_lines[0] : '';
+	let hdr = split(flows_txt, '\n')[0];
 	let m_ok = match(hdr, /ok\s+(\d+)/);
 	let m_rej = match(hdr, /reject\s+(\d+)/);
 	let m_rep = match(hdr, /replace\s+(\d+)/);
 	let m_err = match(hdr, /last_errno\s+(-?\d+)/);
 
-	let active_hw_flows = 0;
-	let active_pppoe_flows = 0;
-	let hw_packets = 0;
-	let hw_bytes = 0;
-	for (let i = 1; i < length(flow_lines); i++) {
-		let ln = trim(flow_lines[i]);
-		if (length(ln) && index(ln, 'host ') !== 0) {
-			active_hw_flows++;
-			if (index(ln, 'pppoe 1') >= 0)
-				active_pppoe_flows++;
-			let mpk = match(ln, /packets\s+(\d+)\s+bytes\s+(\d+)/);
-			if (mpk) {
-				hw_packets += +mpk[1];
-				hw_bytes += +mpk[2];
-			}
-		}
-	}
-
-	// Parse live nft flowtable
-	let ft_out = rcmd('nft list flowtables 2>/dev/null');
-	let ft_active = index(ft_out, 'flowtable ft') >= 0;
-	let ft_hw_flag = index(ft_out, 'flags offload') >= 0;
+	let ft_out = rcmd('nft list flowtable inet fw4 ft 2>/dev/null');
+	let sample = npu_sample(fp, flows_txt, ft_out, !!match(u.get('nikki', 'config', 'enabled') || '', /^(1|yes|true|on)$/));
+	let ft_active = sample.ft_active;
 	let m_devs = match(ft_out, /devices\s*=\s*\{\s*([^}]+)\s*\}/);
 	let ft_devs_str = m_devs ? replace(trim(m_devs[1]), /"/g, '') : '';
-	let wifi_sw_covered = ft_active && (index(ft_devs_str, 'br-lan') >= 0 || index(ft_devs_str, 'phy0') >= 0);
+	let wifi_sw_covered = ft_active && !!match(ft_devs_str, /(^|,\s*)phy[0-9]/);
 
 	// Parse conntrack [OFFLOAD] count & bytes directly without shell fork
 	let ct_total = 0;
@@ -272,43 +286,13 @@ function get_offload_info(u, wifi_info) {
 		((wifi_info && wifi_info.radio2g && wifi_info.radio2g.up) ? wifi_info.radio2g.iface : 'phy0.1-ap0');
 	let rps_wifi = rtxt(`/sys/class/net/${wifi_if_check}/queues/rx-0/rps_cpus`);
 
-	let npu_state = 'disabled';
-	let npu_reason = '未开启硬件流表卸载';
-	if (!npu_prepared || npu_fault) {
-		npu_state = 'error';
-		npu_reason = 'NPU 驱动未就绪或异常';
-	} else if (ft_hw_flag && active_hw_flows > 0) {
-		npu_state = 'active';
-		npu_reason = active_pppoe_flows > 0
-			? `已生效（硬件卸载 ${active_hw_flows} 条流，含 PPPoE ${active_pppoe_flows} 条）`
-			: `已生效（当前硬件卸载 ${active_hw_flows} 条流）`;
-	} else if (ft_hw_flag) {
-		npu_state = 'standby';
-		npu_reason = '已启用并待命（支持单/双 WAN 及 PPPoE/IPv4/IPv6 有线流硬件卸载）';
-	} else if (oc_en) {
-		npu_state = 'bypassed';
-		npu_reason = '硬件就绪 · 当前使用软件流表（可在防火墙/TurboACC 开启硬件卸载）';
-	} else {
-		npu_state = 'bypassed';
-		npu_reason = '硬件就绪 · 当前使用软件流表（支持一键开启 PPPoE / 双 WAN NPU 硬加速）';
-	}
-
 	return {
 		npu: {
-			prepared: npu_prepared,
-			fault: npu_fault,
-			native: npu_native,
+			...sample,
 			hw_cfg: fw_hw,
-			hw_flag_live: ft_hw_flag,
-			state: npu_state,
-			reason: npu_reason,
 			wan_engines: wan_engines,
 			wan_ports: wan_ports_live,
 			wan_pc: wan_pc,
-			active_flows: active_hw_flows,
-			pppoe_flows: active_pppoe_flows,
-			hw_packets: hw_packets,
-			hw_bytes: hw_bytes,
 			tc_replace: m_rep ? +m_rep[1] : 0,
 			tc_ok: m_ok ? +m_ok[1] : 0,
 			tc_reject: m_rej ? +m_rej[1] : 0,
@@ -340,6 +324,7 @@ const methods = {
 			u.load('wireless');
 			u.load('firewall');
 			u.load('openclash');
+			u.load('nikki');
 
 			let wifi = get_wifi_info(u);
 			let off = get_offload_info(u, wifi);

@@ -4,6 +4,17 @@
 START=99
 USE_PROCD=1
 
+npu_ready() {
+	local ports=/sys/kernel/debug/zx279133-flow-ports dev
+	grep -Eq '^R2257 native 1 probe 1 fault 0 prepared 1 ' "$ports" 2>/dev/null || return 1
+	for dev in $(awk '
+		/^dev [^ ]+ engine WAN ppu [0-9]+ (running 1 |spa [0-9]+ slot [0-9]+ kind [0-9]+ admitted 1 active 1 ready 1 )/ { print $2 }
+	' "$ports"); do
+		[ "$(cat "/sys/class/net/$dev/carrier" 2>/dev/null)" = 1 ] && return 0
+	done
+	return 1
+}
+
 apply_guard() {
 	local sw hw cfg pending old_sw old_hw
 	[ -x /usr/libexec/zx279133-wan-ports ] && /usr/libexec/zx279133-wan-ports >/dev/null 2>&1 || true
@@ -24,12 +35,13 @@ apply_guard() {
 		hw=0
 		case "$(uci -q get openclash.config.en_mode)" in *tun*) sw=0 ;; esac
 	fi
-	if [ "$(uci -q get nikki.config.enabled)" = 1 ]; then
+	case "$(uci -q get nikki.config.enabled)" in 1|yes|true|on)
 		hw=0
-		sw=0
-	fi
+		sw=0 ;;
+	esac
 	[ "$sw" = 1 ] || sw=0
 	[ "$sw:$hw" = 1:1 ] || hw=0
+	if [ "$hw" = 1 ] && ! npu_ready; then hw=0; fi
 	[ "$old_sw:$old_hw" != "$sw:$hw" ] || return 0
 	# Never commit another administrator's pending firewall edits.
 	pending="$(uci -q changes firewall)" || return 1
@@ -47,4 +59,4 @@ apply_guard() {
 
 start_service() { apply_guard; }
 reload_service() { apply_guard; }
-service_triggers() { procd_add_reload_trigger sqm qos eqos mwan3 openclash nikki network firewall; }
+service_triggers() { procd_add_reload_trigger turboacc sqm qos eqos mwan3 openclash nikki network firewall; }

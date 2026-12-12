@@ -1,0 +1,8 @@
+#!/bin/sh
+# A WAN can appear after the boot guard ran. Keep user preference in TurboACC.
+case "$ACTION" in
+	ifup|ifdown)
+		if [ "$(uci -q get turboacc.config.hw_flow)" = 1 ]; then
+			/etc/init.d/sr7110-feature-guard reload
+		fi ;;
+esac

@@ -61,6 +61,7 @@ for rel in \
     etc/hotplug.d/iface/01-mvifcreate \
     etc/hotplug.d/iface/25-sr7110-wan-subnet-guard \
     etc/hotplug.d/iface/95-sr7110-pppoe-rps \
+    etc/hotplug.d/iface/97-sr7110-offload \
     etc/hotplug.d/iface/99-sr7110-openclash-wan \
     etc/init.d/done \
     etc/init.d/homebox \

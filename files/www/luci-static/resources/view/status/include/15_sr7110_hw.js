@@ -114,17 +114,12 @@ return baseclass.extend({
 		]);
 
 		// 4. NPU Hardware Offload
-		let npuBadge;
-		if (npu.state === 'active')
-			npuBadge = badge('NPU 硬加速运行中', '#fff', '#2e9e5b');
-		else if (npu.state === 'standby')
-			npuBadge = badge('NPU 已开启待命', '#fff', '#3b82f6');
-		else if (npu.state === 'bypassed')
-			npuBadge = badge('NPU 硬件就绪 · 当前改走软加速', '#fff', '#0ea5e9');
-		else if (npu.state === 'error')
-			npuBadge = badge('NPU 异常', '#fff', '#d9534f');
-		else
-			npuBadge = badge('NPU 未开启', '#666', 'rgba(128,128,128,0.18)');
+		const labels = { active: '已有硬件命中', installed: '规则已下发', standby: '硬卸载待命',
+			bypassed: '软件流表', error: '硬件故障', waiting: '初始化中', disabled: '未检测到流表',
+			unknown: '统计不可用', proxy: '代理保护', conflict: '卸载策略冲突' };
+		const color = npu.state === 'active' ? '#22834a' :
+			(['error', 'conflict'].includes(npu.state) ? '#bb3322' : '#486583');
+		const npuBadge = badge(labels[npu.state] || '未知', '#fff', color);
 
 		const wanEngList = npu.wan_engines || [];
 		const wanEngMode = wanEngList.length >= 2 ? ('双/多WAN: ' + wanEngList.join(' + ')) :
@@ -137,31 +132,32 @@ return baseclass.extend({
 			E('div', { 'style': 'margin-top:3px;font-size:90%;opacity:0.85;' },
 				'WAN 微码引擎: ' + wanEngMode +
 				(npu.wan_pc ? (' (PC ' + npu.wan_pc + ')') : '') +
-				' · 硬件状态: ' + (npu.prepared && !npu.fault ? 'ZX279133 PPU 正常就绪' : '异常')),
+				' · 硬件状态: ' + (!npu.ports_readable ? '未知' : npu.fault ? '异常' : npu.prepared ? '就绪' : '初始化中')),
 			E('div', { 'style': 'margin-top:2px;font-size:90%;opacity:0.85;' },
-				'当前硬卸载流: ' + (npu.active_flows || 0) + ' 条' +
-				(npu.pppoe_flows > 0 ? ('（PPPoE ' + npu.pppoe_flows + ' 条）') : '') +
-				(npu.hw_bytes > 0 ? (' · 硬件累计: ' + formatBytes(npu.hw_bytes)) : '') +
-				' · 历史统计: 成功 ' + (npu.tc_ok || 0) + ' / 拒绝 ' + (npu.tc_reject || 0))
+				!npu.flows_readable ? '无可用流表统计' :
+				'当前表项 ' + npu.active_flows + '（含 PPPoE ' + npu.pppoe_flows + '） · 拒绝的 PPPoE ' + npu.refused +
+				' · 有计数器 ' + npu.sampled + ' · 有命中 ' + npu.hits +
+				(npu.sampled ? ' · 当前表项合计 ' + npu.hw_packets + ' 包 / ' + formatBytes(npu.hw_bytes) : '') +
+				' · TC 规则下发成功 ' + npu.tc_ok + ' / 拒绝 ' + npu.tc_reject)
 		]);
 
 		// 5. Software Flow Offload + BBR + RPS
 		const swActive = !!sw.ft_active;
 		const ratio = sw.total_flows > 0 ? Math.round((sw.offload_flows * 100) / sw.total_flows) : 0;
 		const swBadge = swActive
-			? badge('软件流表已生效', '#fff', '#2e9e5b')
-			: badge('软件流表未开启', '#666', 'rgba(128,128,128,0.18)');
+			? badge('已检测到 fw4 流表', '#fff', '#2e9e5b')
+			: badge('未检测到 fw4 流表', '#666', 'rgba(128,128,128,0.18)');
 
 		const swNode = E('div', {}, [
 			E('div', {}, [
 				swBadge,
 				E('span', {}, swActive
-					? ('活跃加速连接: ' + (sw.offload_flows || 0) + ' / ' + (sw.total_flows || 0) + ' (' + ratio + '%) · 活跃流累计流量: ' + formatBytes(sw.offload_bytes))
+					? ('带 OFFLOAD 标记的连接: ' + (sw.offload_flows || 0) + ' / ' + (sw.total_flows || 0) + ' (' + ratio + '%) · 活跃流累计流量: ' + formatBytes(sw.offload_bytes))
 					: '当前未检测到活动 nft flowtable ft')
 			]),
 			E('div', { 'style': 'margin-top:3px;font-size:90%;opacity:0.85;' },
-				'加速覆盖接口: ' + (sw.ft_devices || '无') +
-				(sw.wifi_covered ? '（有线 + WiFi + PPPoE 直连流量均生效）' : '')),
+				'流表接口: ' + (sw.ft_devices || '无') +
+				(sw.wifi_covered ? '（含无线接口）' : '')),
 			E('div', { 'style': 'margin-top:2px;font-size:90%;opacity:0.85;' },
 				'拥塞算法: ' + (sw.tcp_cca || 'cubic').toUpperCase() +
 				' · 队列: ' + (sw.qdisc || 'fq_codel') +

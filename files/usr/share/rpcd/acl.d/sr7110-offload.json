@@ -1,0 +1,7 @@
+{
+  "sr7110-offload": {
+    "description": "Configure SR7110 flow offload preferences",
+    "read": { "uci": [ "turboacc" ] },
+    "write": { "uci": [ "turboacc" ] }
+  }
+}
