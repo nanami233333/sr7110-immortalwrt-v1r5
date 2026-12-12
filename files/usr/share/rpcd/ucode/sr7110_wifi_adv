@@ -1,0 +1,76 @@
+'use strict';
+
+import { readfile, glob } from 'fs';
+import { cursor } from 'uci';
+
+function parse_hostapd_confs() {
+	let res = {};
+	let files = glob('/var/run/hostapd-phy*.conf') || [];
+	for (let f in files) {
+		let txt = readfile(f);
+		if (!txt)
+			continue;
+		// Match both multi-radio (hostapd-phy0.0.conf, hostapd-phy0.1.conf) and single-phy (hostapd-phy0.conf)
+		let m = match(f, /hostapd-(phy[0-9]+(?:\.[0-9]+)?)\.conf$/);
+		let phy = m ? m[1] : f;
+		let info = {
+			file: f,
+			hw_mode: '',
+			channel: '',
+			ieee80211ax: '0',
+			ieee80211be: '0',
+			he_mu_beamformer: '0',
+			eht_mu_beamformer: '0',
+			vht_mu_beamformer: '0',
+			punct_acs_threshold: '0',
+			punct_bitmap: '0'
+		};
+		for (let line in split(txt, '\n')) {
+			let kv = match(line, /^([a-z0-9_]+)=(.*)$/);
+			if (!kv)
+				continue;
+			let k = kv[1], v = trim(kv[2]);
+			if (k in info)
+				info[k] = v;
+			if (k == 'vht_capab' && index(v, 'MU-BEAMFORMER') >= 0)
+				info.vht_mu_beamformer = '1';
+		}
+		res[phy] = info;
+	}
+	return res;
+}
+
+const methods = {
+	status: {
+		call: function() {
+			let uci = cursor();
+			let radios = [];
+			uci.foreach('wireless', 'wifi-device', function(s) {
+				push(radios, {
+					section: s['.name'],
+					radio: s.radio != null ? `${s.radio}` : '',
+					band: s.band || '',
+					htmode: s.htmode || '',
+					channel: s.channel || '',
+					mu_beamformer: (s.mu_beamformer == null) ? '1' : `${s.mu_beamformer}`,
+					he_mu_beamformer: (s.he_mu_beamformer == null) ? '1' : `${s.he_mu_beamformer}`,
+					eht_mu_beamformer: (s.eht_mu_beamformer == null) ? '1' : `${s.eht_mu_beamformer}`,
+					punct_acs_threshold: (s.punct_acs_threshold == null) ? '0' : `${s.punct_acs_threshold}`,
+					punct_bitmap: (s.punct_bitmap == null) ? '0' : `${s.punct_bitmap}`
+				});
+			});
+			return {
+				radios: radios,
+				hostapd: parse_hostapd_confs()
+			};
+		}
+	},
+	apply: {
+		call: function() {
+			system('/sbin/wifi reload >/dev/null 2>&1 &');
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.sr7110-wifi-adv': methods };

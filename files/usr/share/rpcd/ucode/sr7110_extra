@@ -1,0 +1,187 @@
+'use strict';
+
+import { readfile, popen } from 'fs';
+import { cursor } from 'uci';
+
+function sh_out(cmd) {
+	let p = popen(cmd, 'r');
+	if (!p) return '';
+	let s = p.read('all') || '';
+	p.close();
+	return trim(s);
+}
+
+function lanBridge(u) {
+	let bridges = [];
+	u.foreach('network', 'device', (s) => {
+		if (s.name == 'br-lan' && s.type == 'bridge')
+			push(bridges, s);
+	});
+	if (length(bridges) != 1 || u.get('network', 'lan', 'device') != 'br-lan')
+		return null;
+	return bridges[0];
+}
+
+function lanPort(name) {
+	return name == 'eth0' || name == 'lan-cpu2' || name == 'lan-cpu0';
+}
+
+function setProxy(service, enabled) {
+	if (enabled)
+		return system(`/etc/init.d/${service} enable && /etc/init.d/${service} restart`) === 0;
+	return system(`if [ -x /etc/init.d/${service} ]; then /etc/init.d/${service} stop && /etc/init.d/${service} disable; fi`) === 0;
+}
+
+const methods = {
+	nat_iptv_status: {
+		call: function() {
+			let uci = cursor();
+			let fullcone = uci.get('firewall', '@defaults[0]', 'sr7110_fullcone') || '0';
+			let mod_loaded = sh_out("lsmod | grep -q '^nft_fullcone' && echo 1 || echo 0") == '1';
+			let igmp_snoop = sh_out("cat /sys/class/net/br-lan/bridge/multicast_snooping 2>/dev/null || echo 1");
+			let igmp_proxy = sh_out("pidof igmpproxy >/dev/null && echo 1 || echo 0") == '1';
+			let mld_proxy = sh_out("pidof omcproxy >/dev/null && echo 1 || echo 0") == '1';
+			let iptv_en = uci.get('network', 'iptv', 'proto') ? true : false;
+			let iptv_port = uci.get('network', 'iptv', 'sr7110_port') || 'lan-cpu0';
+			let iptv_vlan = uci.get('network', 'iptv', 'sr7110_vlan') || '';
+			return {
+				fullcone: fullcone == '1',
+				fullcone_mod: mod_loaded,
+				igmp_snooping: igmp_snoop == '1',
+				igmp_proxy: igmp_proxy,
+				mld_proxy: mld_proxy,
+				iptv_enabled: iptv_en,
+				iptv_port: iptv_port,
+				iptv_vlan: iptv_vlan
+			};
+		}
+	},
+
+	set_nat: {
+		args: { fullcone: true },
+		call: function(req) {
+			let v = req.args.fullcone ? '1' : '0';
+			if (system(`/usr/sbin/sr7110-fullcone-apply ${v}`) !== 0)
+				return { ok: false, error: 'NAT 配置未能应用，请检查内核模块和防火墙日志' };
+			return { ok: true };
+		}
+	},
+
+	set_multicast: {
+		args: { igmp_snooping: true, igmp_proxy: true, mld_proxy: true },
+		call: function(req) {
+			let sn = req.args.igmp_snooping ? '1' : '0';
+			let u = cursor();
+			let bridge = lanBridge(u);
+			if (!bridge || !u.set('network', bridge['.name'], 'igmp_snooping', sn) || !u.commit('network'))
+				return { ok: false, error: '无法确认 br-lan 或保存组播配置' };
+			if (system(`echo ${sn} > /sys/class/net/br-lan/bridge/multicast_snooping`) !== 0 ||
+			    !setProxy('igmpproxy', req.args.igmp_proxy) || !setProxy('omcproxy', req.args.mld_proxy))
+				return { ok: false, error: '组播配置已保存，但部分服务未能应用，请检查系统日志' };
+			return { ok: true };
+		}
+	},
+
+	set_iptv: {
+		args: { enabled: true, port: 'string', vlan: 'string' },
+		call: function(req) {
+			let port = req.args.port;
+			let vlan = req.args.vlan || '';
+			let enabled = req.args.enabled;
+			if (enabled && (!lanPort(port) || !match(vlan, /^[1-9][0-9]{0,3}$/) || +vlan > 4094))
+				return { ok: false, error: '请选择 LAN 网口并填写 1..4094 的 IPTV VLAN，禁止直接桥接 WAN' };
+			let u = cursor();
+			let bridge = lanBridge(u);
+			if (!bridge || type(bridge.ports) != 'array' || bridge.vlan_filtering == '1')
+				return { ok: false, error: '无法安全修改当前 LAN 网桥，请检查网桥和 VLAN 过滤配置' };
+			let iptv = u.get_all('network', 'iptv');
+			let old = u.get_all('network', 'br_iptv');
+			let previous = iptv && iptv.sr7110_port;
+			if ((iptv || old) && (!iptv || !old || !lanPort(previous) || iptv.device != 'br-iptv' ||
+			    old.name != 'br-iptv' || old.type != 'bridge' || type(old.ports) != 'array' ||
+			    length(old.ports) != 2 || index(old.ports, previous) < 0))
+				return { ok: false, error: '现有 IPTV 配置不属于此页面或已被修改，已保留原配置' };
+			if (!enabled && !iptv)
+				return { ok: true };
+			let wan = `lan1.${vlan}`;
+			let ports = filter(bridge.ports, (p) => !enabled || p != port);
+			if (previous && (!enabled || previous != port) && index(ports, previous) < 0)
+				push(ports, previous);
+			if (enabled && (u.get('network', 'wan', 'device') != 'lan1' ||
+			    (port != previous && index(bridge.ports, port) < 0) || index(ports, wan) >= 0 ||
+			    !length(filter(ports, (p) => lanPort(p)))))
+				return { ok: false, error: '网口冲突或将失去最后一个 LAN 管理口，未修改配置' };
+			// Stage the full change on a private cursor before one network commit.
+			if (!u.set('network', bridge['.name'], 'ports', ports) ||
+			    (iptv && (!u.delete('network', 'iptv') || !u.delete('network', 'br_iptv'))))
+				return { ok: false, error: '无法更新网桥，未提交配置' };
+			if (enabled && (!u.set('network', 'br_iptv', 'device') ||
+			    !u.set('network', 'br_iptv', 'name', 'br-iptv') || !u.set('network', 'br_iptv', 'type', 'bridge') ||
+			    !u.set('network', 'br_iptv', 'ports', [wan, port]) || !u.set('network', 'iptv', 'interface') ||
+			    !u.set('network', 'iptv', 'proto', 'none') || !u.set('network', 'iptv', 'device', 'br-iptv') ||
+			    !u.set('network', 'iptv', 'sr7110_port', port) || !u.set('network', 'iptv', 'sr7110_vlan', vlan)))
+				return { ok: false, error: '无法创建 IPTV 网桥，未提交配置' };
+			if (!u.commit('network'))
+				return { ok: false, error: '网络配置保存失败' };
+			if (system('/etc/init.d/network reload') !== 0)
+				return { ok: false, error: '配置已保存，但网络重载失败' };
+			return { ok: true };
+		}
+	},
+
+	speedtest_status: {
+		call: function() {
+			let uci = cursor();
+			let hb_port = uci.get('sr7110_speedtest', 'homebox', 'port') || '3300';
+			let hb_run = sh_out("pidof homebox >/dev/null && echo 1 || echo 0") == '1';
+			let ip_run = sh_out("pidof iperf3 >/dev/null && echo 1 || echo 0") == '1';
+			let lan_ip = sh_out("uci -q get network.lan.ipaddr || echo 192.168.5.1");
+			let wan_log = readfile('/tmp/sr7110_wan_speedtest.log') || '';
+			let wan_busy = sh_out("pidof taier-speedtest >/dev/null && echo 1 || echo 0") == '1';
+			return {
+				homebox_running: hb_run,
+				homebox_port: hb_port,
+				iperf3_running: ip_run,
+				lan_ip: lan_ip,
+				wan_busy: wan_busy,
+				wan_log: wan_log
+			};
+		}
+	},
+
+	set_homebox: {
+		args: { enabled: true, port: 'string' },
+		call: function(req) {
+			let port = req.args.port || '3300';
+			if (!match(port, /^[0-9]+$/) || +port < 1 || +port > 65535)
+				return { ok: false, error: '端口必须为 1..65535' };
+			let en = req.args.enabled ? '1' : '0';
+			if (en == '1' && system('test -x /usr/bin/homebox') !== 0)
+				return { ok: false, error: '未安装 Homebox' };
+			if (system(`uci set sr7110_speedtest.homebox.enabled='${en}' && uci set sr7110_speedtest.homebox.port='${port}' && uci commit sr7110_speedtest`) !== 0 ||
+			    !setProxy('homebox', req.args.enabled))
+				return { ok: false, error: 'Homebox 配置或服务操作失败' };
+			return { ok: true };
+		}
+	},
+
+	set_iperf3: {
+		args: { enabled: true },
+		call: function(req) {
+			if (req.args.enabled)
+				system(`killall iperf3 2>/dev/null; iperf3 -s -D`);
+			else
+				system(`killall iperf3 2>/dev/null || true`);
+			return { ok: true };
+		}
+	},
+
+	run_wan_speedtest: {
+		call: function() {
+			system(`(echo "正在连接中国信通院·全球网测调度节点，自动匹配本省同运营商最近服务器..." > /tmp/sr7110_wan_speedtest.log; /usr/bin/taier-speedtest -t 8 -d 6 >> /tmp/sr7110_wan_speedtest.log 2>&1; echo "=== 测速完成 ===" >> /tmp/sr7110_wan_speedtest.log) &`);
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.sr7110-extra': methods };

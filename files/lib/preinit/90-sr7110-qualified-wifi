@@ -1,0 +1,20 @@
+# SR7110 kernel/module pairing after persistent B overlay pivot.
+# Preserve B data in rootfs_data (Plugin) while ensuring stale wireless
+# modules in /overlay/upper never shadow /rom/lib/modules/$(uname -r)/*.ko.
+sr7110_bind_qualified_wifi() {
+	local kver mod rom_ko dst_ko
+	kver="$(uname -r)"
+	[ -d "/rom/lib/modules/$kver" ] || return 0
+	for mod in cfg80211.ko mac80211.ko mt76.ko mt76-connac-lib.ko mt7996e.ko; do
+		rom_ko="/rom/lib/modules/$kver/$mod"
+		dst_ko="/lib/modules/$kver/$mod"
+		# Compare the merged view so either /overlay/upper or .owrt/upper is handled.
+		if [ -f "$rom_ko" ] && [ -f "$dst_ko" ] && ! cmp -s "$rom_ko" "$dst_ko"; then
+			mount --bind "$rom_ko" "$dst_ko" || {
+				echo "SR7110 failed to bind ROM wireless module: $mod" >&2
+				return 1
+			}
+		fi
+	done
+}
+boot_hook_add preinit_main sr7110_bind_qualified_wifi

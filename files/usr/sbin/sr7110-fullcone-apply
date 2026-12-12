@@ -1,0 +1,36 @@
+#!/bin/sh
+# Apply and validate the fw4 include before persisting the requested mode.
+set -eu
+MODE=${1:-$(uci -q get 'firewall.@defaults[0].sr7110_fullcone' || echo 0)}
+case "$MODE" in 0|1) ;; *) exit 1 ;; esac
+NFT_INC=/etc/nftables.d/95-sr7110-fullcone.nft
+[ ! -L "$NFT_INC" ] || exit 1
+if [ "$MODE" = 1 ]; then
+	modprobe nft_fullcone || exit 1
+fi
+pending=$(uci -q changes firewall) || exit 1
+[ -z "$pending" ] || exit 1
+mkdir -p /etc/nftables.d
+work=$(mktemp -d /tmp/sr7110-nat.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+if [ -f "$NFT_INC" ]; then cp -p "$NFT_INC" "$work/previous"; fi
+rollback() {
+	if [ -f "$work/previous" ]; then cp -p "$work/previous" "$NFT_INC"; else rm -f "$NFT_INC"; fi
+	uci -q revert 'firewall.@defaults[0].sr7110_fullcone' || true
+	/etc/init.d/firewall reload || true
+	exit 1
+}
+if [ "$MODE" = 1 ]; then
+	cat > "$work/new" <<'EOF'
+chain srcnat_wan {
+    meta nfproto ipv4 fullcone comment "!sr7110: FullCone NAT4"
+}
+EOF
+	cp "$work/new" "$NFT_INC" || rollback
+else
+	rm -f "$NFT_INC" || rollback
+fi
+fw4 check && /etc/init.d/firewall reload || rollback
+if [ "$#" -gt 0 ]; then
+	uci set "firewall.@defaults[0].sr7110_fullcone=$MODE" && uci commit firewall || rollback
+fi

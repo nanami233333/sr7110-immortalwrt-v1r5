@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Migrate only the invalid CN upper-band width. Preserve SSIDs, STA and opt-outs.
+[ "$(uci -q get wireless.radio1.band)" = 5g ] || exit 0
+[ "$(uci -q get wireless.radio1.country)" = CN ] || exit 0
+[ "$(uci -q get wireless.radio1.channel)" = 149 ] || exit 0
+[ "$(uci -q get wireless.radio1.htmode)" = EHT160 ] || exit 0
+uci set wireless.radio1.htmode=EHT80 && uci commit wireless

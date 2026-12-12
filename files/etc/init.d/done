@@ -1,0 +1,36 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2006 OpenWrt.org
+
+START=95
+boot() {
+	if [ -f /tmp/.sr7110-overlay-started ] && [ ! -e /proc/device-tree/chosen/zte,sr7110-ram-test ]; then
+		mount_root done || return 1
+		rm -f /tmp/.sr7110-overlay-started /sysupgrade.tgz && sync
+	fi
+
+	# process user commands
+	[ -f /etc/rc.local ] && {
+		sh /etc/rc.local
+	}
+
+	# set leds to normal state
+	. /etc/diag.sh
+	set_state done
+
+	# SR7110 post-boot optimizer (zero flash writes):
+	# Reclaim cold-boot SquashFS/firmware page cache once after MT7992 APs settle
+	# to maximize free RAM on the 512 MiB DDR3 budget.
+	(
+		i=0
+		while [ "$i" -lt 45 ]; do
+			for ap in /sys/class/net/phy0*-ap0; do
+				[ -d "$ap" ] && iw dev "${ap##*/}" info 2>/dev/null | grep -q 'channel ' && break 2
+			done
+			sleep 1
+			i=$((i + 1))
+		done
+		sleep 15
+		sync
+		echo 1 > /proc/sys/vm/drop_caches 2>/dev/null || true
+	) </dev/null >/dev/null 2>&1 &
+}

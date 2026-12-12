@@ -1,0 +1,15 @@
+{
+  "board": "ZTE SR7110",
+  "compatible": [
+    "zte,zx279133-sr7110",
+    "zte,zx279133-sr7115"
+  ],
+  "soc": "ZTE ZX279133",
+  "dram_bytes": 536870912,
+  "nand_bytes": 134217728,
+  "wifi_chip": "MediaTek MT7992 (14c3:7992)",
+  "wifi_driver": "mt7996e",
+  "wifi_eeprom_mtd": "wifi",
+  "mem_profile": "SR7110_512M_NO_WIFI_CMA",
+  "npu_mode": "DYNAMIC_PPU5_ETH0_PPU6_LAN1_4PORT_SINGLE_DUAL_WAN_PPPOE"
+}

@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# SR7110 dual-core IRQ affinity:
+#   CPU0 (mask 1): ZX279133 native 4-port Ethernet (19000000.ethernet)
+#   CPU1 (mask 2): Single PCIe0 Gen3 x2 MediaTek MT7992 Wi-Fi 7 (0000:01:00.0 / mt7996e) + NPU IDM
+START=98
+start() {
+	for irq in $(awk -F: '/19000000\.ethernet/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 1 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+	for irq in $(awk -F: '/(0000:01:00\.0|mt7996e|15200000\.pcie|zx279133-idm-local)/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 2 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+}

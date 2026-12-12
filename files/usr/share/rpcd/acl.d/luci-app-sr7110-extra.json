@@ -1,0 +1,39 @@
+{
+	"luci-app-sr7110-extra": {
+		"description": "Grant access to SR7110 NAT/Multicast/IPTV and Speedtest",
+		"read": {
+			"uci": [
+				"firewall",
+				"network",
+				"igmpproxy",
+				"omcproxy",
+				"sr7110_speedtest"
+			],
+			"ubus": {
+				"luci.sr7110-extra": [
+					"nat_iptv_status",
+					"speedtest_status"
+				]
+			}
+		},
+		"write": {
+			"uci": [
+				"firewall",
+				"network",
+				"igmpproxy",
+				"omcproxy",
+				"sr7110_speedtest"
+			],
+			"ubus": {
+				"luci.sr7110-extra": [
+					"set_nat",
+					"set_multicast",
+					"set_iptv",
+					"set_homebox",
+					"set_iperf3",
+					"run_wan_speedtest"
+				]
+			}
+		}
+	}
+}

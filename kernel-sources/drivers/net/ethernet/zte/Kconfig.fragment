@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Append inside the existing ZTE Ethernet Kconfig menu after integrating the
+# base ZX279133 symbols from the selected platform kernel.
+config ZTE_SR7110_NATIVE_GEPHY
+	tristate "SR7110 candidate native integrated GEPHY status driver"
+	depends on PHYLIB
+	depends on ZTE_ZX279133_ETH=y
+	help
+	  Preserve factory PHY tuning and read native integrated PHY link status
+	  for the SR7110/SR7115 candidate mixed-port topology. Requires target
+	  hardware qualification; not selected automatically for other boards.

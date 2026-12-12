@@ -1,0 +1,116 @@
+# Copyright (C) 2006 OpenWrt.org
+# Copyright (C) 2010 Vertical Communications
+
+missing_lines() {
+	local file1 file2 line
+	file1="$1"
+	file2="$2"
+	oIFS="$IFS"
+	IFS=":"
+	while read line; do
+		set -- $line
+		grep -q "^$1:" "$file2" || echo "$line"
+	done < "$file1"
+	IFS="$oIFS"
+}
+
+# Rootfs mount options can be passed by declaring in the kernel
+# cmdline as much options as needed prefixed with "rootfs_mount_options."
+#
+# Example:
+# rootfs_mount_options.compress_algorithm=zstd rootfs_mount_options.noinline_data
+#
+compose_rootfs_mount_options() {
+	local mount_options
+	local cmdlinevar
+
+	for cmdlinevar in $(cat /proc/cmdline); do
+		if [ "$cmdlinevar" != "${cmdlinevar#rootfs_mount_options\.}" ]; then
+			append mount_options "${cmdlinevar#rootfs_mount_options\.}"
+		fi
+	done
+
+	echo $mount_options
+}
+
+sr7110_bdata_admit() {
+	local p flags name size erasesize offset expected_size expected_offset
+	local names rootdev index id parent device subdir target opts rest
+	names=' '
+	rootdev=''
+	for p in /sys/class/mtd/mtd[0-9]*; do
+		index="${p##*/mtd}"
+		case "$index" in *[!0-9]*|'') continue ;; esac
+		[ -f "$p/name" ] || return 1
+		IFS= read -r flags < "$p/flags" || return 1
+		IFS= read -r name < "$p/name" || return 1
+		IFS= read -r size < "$p/size" || return 1
+		IFS= read -r erasesize < "$p/erasesize" || return 1
+		IFS= read -r offset < "$p/offset" || return 1
+		case "$flags" in 0x*) ;; *) return 1 ;; esac
+		case "${flags#0x}" in ''|*[!0-9a-fA-F]*) return 1 ;; esac
+		case "$size:$erasesize:$offset" in *[!0-9:]*|'') return 1 ;; esac
+		[ "$erasesize" = 131072 ] || return 1
+		case "$names" in *" $name "*) return 1 ;; esac
+		names="$names$name "
+		case "$name" in
+			bootloader) expected_offset=$((0x0)); expected_size=$((0x100000)) ;;
+			tags) expected_offset=$((0x100000)); expected_size=$((0x100000)) ;;
+			wifi) expected_offset=$((0x200000)); expected_size=$((0x200000)) ;;
+			oem_cfg) expected_offset=$((0x400000)); expected_size=$((0x400000)) ;;
+			kernel1) expected_offset=$((0x800000)); expected_size=$((0x2d00000)) ;;
+			kernel2) expected_offset=$((0x3500000)); expected_size=$((0x780000)) ;;
+			b_header) expected_offset=$((0x60e0000)); expected_size=$((0x20000)) ;;
+			rootfs_data) expected_offset=$((0x6200000)); expected_size=$((0x1e00000)) ;;
+			rootfs)
+				expected_offset=$((0x3c80000)); expected_size=$((0x2440000))
+				IFS= read -r rootdev < "/sys/class/block/mtdblock$index/dev" || return 1
+				;;
+			*) return 1 ;;
+		esac
+		[ "$offset" = "$expected_offset" ] && [ "$size" = "$expected_size" ] || return 1
+		case "$name" in
+			b_header|rootfs_data) [ "$((flags & 0x400))" -eq 1024 ] || return 1 ;;
+			*) [ "$((flags & 0x400))" -eq 0 ] || return 1 ;;
+		esac
+	done
+	for name in bootloader tags wifi oem_cfg kernel1 kernel2 b_header rootfs_data rootfs; do
+		case "$names" in *" $name "*) ;; *) return 1 ;; esac
+	done
+	[ -n "$rootdev" ] || return 1
+	# Verify the actual root even when the kernel selected it by name.
+	while read -r id parent device subdir target opts rest; do
+		[ "$target" = / ] && [ "$subdir" = / ] && [ "$device" = "$rootdev" ] || continue
+		case ",$opts," in *,ro,*) ;; *) return 1 ;; esac
+		case " $rest " in *" - squashfs "*) return 0 ;; esac
+	done < /proc/self/mountinfo
+	return 1
+}
+
+do_mount_root() {
+	# Only the separate rootfs_data partition may be writable.
+	# Reject an unexpected MTD layout before fstools can initialize an overlay.
+	sr7110_bdata_admit || { echo "SR7110 B-data admission failed" >&2; exit 1; }
+	mount_root start || { echo "SR7110 persistent overlay failed" >&2; exit 1; }
+	# The late init script must never finalize an overlay on a RAM boot.
+	: > /tmp/.sr7110-overlay-started || exit 1
+	boot_run_hook preinit_mount_root
+	[ -f /sysupgrade.tgz -o -f /tmp/sysupgrade.tar ] && {
+		echo "- config restore -"
+		cp /etc/passwd /etc/group /etc/shadow /tmp
+		cd /
+		[ -f /sysupgrade.tgz ] && tar xzf /sysupgrade.tgz
+		[ -f /tmp/sysupgrade.tar ] && tar xf /tmp/sysupgrade.tar
+		missing_lines /tmp/passwd /etc/passwd >> /etc/passwd
+		missing_lines /tmp/group /etc/group >> /etc/group
+		missing_lines /tmp/shadow /etc/shadow >> /etc/shadow
+		rm /tmp/passwd /tmp/group /tmp/shadow
+		# Prevent configuration corruption on a power loss
+		sync
+	}
+	return 0
+}
+
+if [ "${INITRAMFS:-0}" != 1 ] && [ ! -e /proc/device-tree/chosen/zte,sr7110-ram-test ]; then
+	boot_hook_add preinit_main do_mount_root
+fi

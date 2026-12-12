@@ -1,0 +1,28 @@
+{
+	"admin/network/sr7110_nat_iptv": {
+		"title": "NAT / 组播 / IPTV",
+		"order": 46,
+		"action": {
+			"type": "view",
+			"path": "network/sr7110-nat-iptv"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-sr7110-extra"
+			]
+		}
+	},
+	"admin/network/sr7110_speedtest": {
+		"title": "满速测速 (Homebox)",
+		"order": 47,
+		"action": {
+			"type": "view",
+			"path": "network/sr7110-speedtest"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-sr7110-extra"
+			]
+		}
+	}
+}

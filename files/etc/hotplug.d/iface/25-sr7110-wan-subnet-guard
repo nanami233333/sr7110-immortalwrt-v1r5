@@ -1,0 +1,61 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Avoid IPv4 subnet collision when WAN connects behind an upstream router
+# that shares br-lan's subnet (e.g., both using 192.168.5.0/24).
+
+[ "${ACTION:-}" = "ifup" ] && [ "${INTERFACE:-}" = "wan" ] || exit 0
+
+. /lib/functions/network.sh
+. /usr/share/libubox/jshn.sh
+
+wan_status="$(ubus call network.interface.wan status 2>/dev/null)" || exit 0
+json_load "$wan_status" >/dev/null 2>&1 || exit 0
+json_select "ipv4-address" >/dev/null 2>&1 || exit 0
+json_select 1 >/dev/null 2>&1 || exit 0
+json_get_var wan_ip address 2>/dev/null || exit 0
+json_get_var wan_mask mask 2>/dev/null || exit 0
+
+[ -n "$wan_ip" ] && [ -n "$wan_mask" ] || exit 0
+
+lan_ip="$(uci -q get network.lan.ipaddr || true)"
+lan_mask="$(uci -q get network.lan.netmask || echo '255.255.255.0')"
+[ -n "$lan_ip" ] || exit 0
+
+eval "$(/bin/ipcalc.sh -d "${wan_ip}/${wan_mask}" 2>/dev/null)" || exit 0
+wan_net_at_wan="$NETWORK"
+eval "$(/bin/ipcalc.sh -d "${lan_ip}/${wan_mask}" 2>/dev/null)" || exit 0
+lan_in_wan="$NETWORK"
+
+eval "$(/bin/ipcalc.sh -d "${lan_ip}/${lan_mask}" 2>/dev/null)" || exit 0
+lan_net_at_lan="$NETWORK"
+eval "$(/bin/ipcalc.sh -d "${wan_ip}/${lan_mask}" 2>/dev/null)" || exit 0
+wan_in_lan="$NETWORK"
+
+if [ "$wan_net_at_wan" != "$lan_in_wan" ] && [ "$lan_net_at_lan" != "$wan_in_lan" ]; then
+	exit 0
+fi
+
+new_lan_ip="192.168.6.1"
+eval "$(/bin/ipcalc.sh -d "${new_lan_ip}/${wan_mask}" 2>/dev/null)" || exit 0
+if [ "$NETWORK" = "$wan_net_at_wan" ]; then
+	new_lan_ip="192.168.5.1"
+fi
+
+[ "$new_lan_ip" != "$lan_ip" ] || exit 0
+
+uci set "network.lan.ipaddr=$new_lan_ip"
+uci commit network
+
+if uci -q get "dhcp.@dnsmasq[0]" >/dev/null 2>&1; then
+	uci -q del_list "dhcp.@dnsmasq[0].address=/sr7110.lan/${lan_ip}" || true
+	uci add_list "dhcp.@dnsmasq[0].address=/sr7110.lan/${new_lan_ip}"
+	uci commit dhcp
+fi
+
+logger -t sr7110-wan-subnet-guard "WAN subnet collides with LAN (${lan_ip}); shifted LAN IP to ${new_lan_ip}"
+(
+	sleep 2
+	/etc/init.d/network reload >/dev/null 2>&1 || true
+	/etc/init.d/dnsmasq reload >/dev/null 2>&1 || true
+) </dev/null >/dev/null 2>&1 &
+exit 0

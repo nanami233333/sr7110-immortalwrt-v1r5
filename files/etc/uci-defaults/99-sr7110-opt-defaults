@@ -1,0 +1,112 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# One-shot SR7110 performance & stability defaults for both fresh flash and
+# keep-settings upgrades. Preserves all user credentials (PPPoE, Wi-Fi SSID/key,
+# LAN subnet, OpenClash, SSH keys) untouched.
+set -u
+
+# 1. Fresh image defaults live in /etc/config/turboacc. Preserve user choices.
+
+# 2. Persist dual-core RPS + RFS steering flows
+if uci -q get network.@globals[0] >/dev/null; then
+	uci set network.@globals[0].packet_steering='2'
+	uci set network.@globals[0].steering_flows='2048'
+else
+	uci set network.globals=globals
+	uci set network.globals.packet_steering='2'
+	uci set network.globals.steering_flows='2048'
+fi
+uci commit network
+
+# 3. Expand nlbwmon Netlink receive buffer to 2 MiB
+if uci -q get nlbwmon.@nlbwmon[0] >/dev/null; then
+	uci set nlbwmon.@nlbwmon[0].netlink_buffer_size='2097152'
+	uci commit nlbwmon
+fi
+
+# 4. Upstream router compatibility (allow local upstream DNS & IPv6 hybrid relay)
+if uci -q get dhcp.@dnsmasq[0] >/dev/null; then
+	uci set dhcp.@dnsmasq[0].rebind_protection='0'
+fi
+if uci -q get dhcp.lan >/dev/null; then
+	uci set dhcp.lan.force='1'
+	uci -q del_list dhcp.lan.dhcp_option='3,192.168.5.1' || true
+	uci -q del_list dhcp.lan.dhcp_option='6,192.168.5.1' || true
+	uci set dhcp.lan.dhcpv6='hybrid'
+	uci set dhcp.lan.ra='hybrid'
+	uci set dhcp.lan.ndp='hybrid'
+fi
+if uci -q get dhcp.wan6 >/dev/null; then
+	uci set dhcp.wan6.dhcpv6='hybrid'
+	uci set dhcp.wan6.ra='hybrid'
+	uci set dhcp.wan6.ndp='hybrid'
+fi
+uci commit dhcp
+
+# 5. Repair keyless Wi-Fi sections, enable dual-band radios & apply 2.4G IoT defaults
+wifi_changed=0
+for r in radio0 radio1; do
+	if uci -q get "wireless.${r}" >/dev/null && [ "$(uci -q get "wireless.${r}.disabled")" = "1" ]; then
+		uci set "wireless.${r}.disabled=0"
+		wifi_changed=1
+	fi
+done
+if uci -q get wireless.radio0 >/dev/null && [ "$(uci -q get wireless.radio0.band)" = "2g" ] && [ -z "$(uci -q get wireless.radio0.legacy_rates)" ]; then
+	uci set wireless.radio0.legacy_rates='1'
+	wifi_changed=1
+fi
+for iface in default_radio0 default_radio1; do
+	if uci -q get "wireless.${iface}" >/dev/null; then
+		enc="$(uci -q get "wireless.${iface}.encryption" || true)"
+		key="$(uci -q get "wireless.${iface}.key" || true)"
+		case "$enc" in
+			psk*|sae*)
+				if [ -z "$key" ]; then
+					uci set "wireless.${iface}.key=__SR7110_WIFI_KEY__"
+					wifi_changed=1
+				fi
+				;;
+		esac
+		uci set "wireless.${iface}.disassoc_low_ack=0"
+		wifi_changed=1
+	fi
+done
+[ "$wifi_changed" = 1 ] && uci commit wireless
+
+# 6. Refresh core runtime scripts from /rom so stale overlay copies never shadow new builds
+for f in \
+	/etc/sysctl.d/99-sr7110-opt.conf \
+	/etc/hotplug.d/iface/25-sr7110-wan-subnet-guard \
+	/etc/hotplug.d/iface/95-sr7110-pppoe-rps \
+	/etc/init.d/sr7110-feature-guard \
+	/etc/init.d/sr7110-wifi-watchdog \
+	/usr/sbin/sr7110-wifi-watchdog \
+	/bin/genwancfg \
+	/etc/init.d/zte-mesh
+do
+	[ -f "/rom$f" ] && cp -p "/rom$f" "$f" 2>/dev/null || true
+done
+
+# 6b. Restore missing tc / iptables / ip6tables symlinks from installed binaries
+[ -x /usr/libexec/tc-full ] && [ ! -e /sbin/tc ] && [ ! -L /sbin/tc ] && ln -s /usr/libexec/tc-full /sbin/tc || true
+if [ -x /usr/sbin/xtables-nft-multi ]; then
+	for link in \
+		iptables iptables-restore iptables-save iptables-nft iptables-nft-restore iptables-nft-save \
+		iptables-restore-translate iptables-translate \
+		ip6tables ip6tables-restore ip6tables-save ip6tables-nft ip6tables-nft-restore ip6tables-nft-save \
+		ip6tables-restore-translate ip6tables-translate
+	do
+		[ ! -e "/usr/sbin/$link" ] && [ ! -L "/usr/sbin/$link" ] && ln -s xtables-nft-multi "/usr/sbin/$link" || true
+	done
+fi
+
+# 7. Ensure feature-guard and Wi-Fi watchdog are enabled and disable idle mwan3 when no interface is enabled
+[ -x /etc/init.d/sr7110-feature-guard ] && /etc/init.d/sr7110-feature-guard enable >/dev/null 2>&1 || true
+[ -x /etc/init.d/sr7110-wifi-watchdog ] && /etc/init.d/sr7110-wifi-watchdog enable >/dev/null 2>&1 || true
+if [ -x /etc/init.d/mwan3 ]; then
+	if ! uci -q show mwan3 | grep -Eq "\.enabled='1'$"; then
+		/etc/init.d/mwan3 disable >/dev/null 2>&1 || true
+	fi
+fi
+
+exit 0

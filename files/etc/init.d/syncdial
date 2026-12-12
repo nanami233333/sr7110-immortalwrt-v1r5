@@ -1,0 +1,25 @@
+#!/bin/sh /etc/rc.common
+START=99
+
+EXTRA_COMMANDS="redial"
+EXTRA_HELP="	redial	Disconnect and concurrently redial all multi-WAN interfaces"
+
+boot() {
+	/bin/genwancfg
+}
+
+start() {
+	/bin/genwancfg
+}
+
+reload() {
+	/bin/genwancfg
+}
+
+restart() {
+	/bin/genwancfg
+}
+
+redial() {
+	SYNC_REDIAL=1 /bin/genwancfg
+}

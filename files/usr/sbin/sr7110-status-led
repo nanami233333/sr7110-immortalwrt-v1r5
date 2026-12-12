@@ -1,0 +1,108 @@
+#!/bin/sh
+set -e
+case "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)" in
+    'ZTE SR7110'|'ZTE SR7115') ;;
+    *) exit 1 ;;
+esac
+
+LOCK=/var/run/sr7110-status-led.lock
+rm -rf "$LOCK" 2>/dev/null || true
+mkdir "$LOCK" 2>/dev/null || exit 1
+STATE=/var/run/sr7110-status-led.state
+echo boot > "$STATE"
+
+sysfs_led_driver() {
+    local w_dir=/sys/class/leds/sr7110:white
+    local r_dir=/sys/class/leds/sr7110:red
+    local st tick=0
+    [ -w "$w_dir/brightness" ] && [ -w "$r_dir/brightness" ] || return 1
+    echo none > "$w_dir/trigger" 2>/dev/null || true
+    echo none > "$r_dir/trigger" 2>/dev/null || true
+    trap 'echo 1 > "$w_dir/brightness" 2>/dev/null || true; echo 0 > "$r_dir/brightness" 2>/dev/null || true; exit 0' INT TERM EXIT
+    while true; do
+        st="$(cat "$STATE" 2>/dev/null || echo off)"
+        case "$st" in
+            white)
+                echo 0 > "$r_dir/brightness" 2>/dev/null || true
+                echo 1 > "$w_dir/brightness" 2>/dev/null || true
+                ;;
+            red)
+                echo 0 > "$w_dir/brightness" 2>/dev/null || true
+                echo 1 > "$r_dir/brightness" 2>/dev/null || true
+                ;;
+            boot)
+                echo 0 > "$w_dir/brightness" 2>/dev/null || true
+                if [ $((tick % 2)) -eq 0 ]; then
+                    echo 1 > "$r_dir/brightness" 2>/dev/null || true
+                else
+                    echo 0 > "$r_dir/brightness" 2>/dev/null || true
+                fi
+                ;;
+            pairing)
+                echo 0 > "$r_dir/brightness" 2>/dev/null || true
+                if [ $((tick % 2)) -eq 0 ]; then
+                    echo 1 > "$w_dir/brightness" 2>/dev/null || true
+                else
+                    echo 0 > "$w_dir/brightness" 2>/dev/null || true
+                fi
+                ;;
+            *)
+                echo 0 > "$w_dir/brightness" 2>/dev/null || true
+                echo 0 > "$r_dir/brightness" 2>/dev/null || true
+                ;;
+        esac
+        tick=$((tick + 1))
+        sleep 1
+    done
+}
+
+if [ -x /usr/sbin/sr7110-ledgpio ]; then
+    /usr/sbin/sr7110-ledgpio "$STATE" &
+else
+    sysfs_led_driver &
+fi
+OWNER=$!
+
+cleanup() {
+    trap - EXIT INT TERM
+    kill -TERM "$OWNER" 2>/dev/null || true
+    wait "$OWNER" 2>/dev/null || true
+    rm -f "$STATE"
+    rmdir "$LOCK" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+. /usr/share/libubox/jshn.sh
+bad=0
+while kill -0 "$OWNER" 2>/dev/null; do
+    status="$(ubus call network.interface.wan status 2>/dev/null || echo '{}')"
+    up=''; l3_device=''
+    json_load "$status" || true
+    json_get_vars up l3_device || true
+    ok=0
+    if [ "$up" = 1 ] && [ -n "$l3_device" ]; then
+        gw="$(ip -4 route show default dev "$l3_device" 2>/dev/null | awk '/via/ {print $3; exit}')"
+        for target in 223.5.5.5 119.29.29.29 "$gw"; do
+            [ -n "$target" ] || continue
+            if ping -c 1 -W 1 -I "$l3_device" "$target" >/dev/null 2>&1; then
+                ok=1
+                break
+            fi
+        done
+    fi
+    if [ "$ok" = 1 ]; then
+        bad=0
+        echo white > "$STATE"
+    elif [ "$up" = 1 ]; then
+        bad=$((bad+1))
+        if [ "$bad" -lt 3 ]; then
+            echo boot > "$STATE"
+        else
+            echo red > "$STATE"
+        fi
+    else
+        echo boot > "$STATE"
+    fi
+    sleep 3
+done
+exit 1

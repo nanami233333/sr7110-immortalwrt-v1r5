@@ -1,0 +1,79 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Candidate B-header invalidation for SR7110/SR7115 Stock A fallback.
+set -eu
+STOCK_FALLBACK_QUALIFIED=1
+FORCE_QUALIFIED=0
+
+usage() {
+    printf '%s\n' 'Usage: sr7110-switch-stock [--check | --confirm | --force-qualified --confirm]'
+}
+
+is_qualified() {
+    [ "$STOCK_FALLBACK_QUALIFIED" = 1 ] || [ "$FORCE_QUALIFIED" = 1 ] || [ -f /etc/sr7110-stock-fallback-qualified ]
+}
+
+check_partitions() {
+    model="$(tr -d '\000' </proc/device-tree/model 2>/dev/null || true)"
+    case "$model" in
+        'ZTE SR7110'|'ZTE SR7115') ;;
+        *) printf '%s\n' 'ERROR: target board model mismatch' >&2; return 1 ;;
+    esac
+    b_dev=''
+    a_dev=''
+    for path in /sys/class/mtd/mtd[0-9]*; do
+        [ -f "$path/name" ] || continue
+        name="$(cat "$path/name")"
+        case "$name" in
+            b_header) [ -z "$b_dev" ] || return 1; b_dev="$path" ;;
+            kernel1) [ -z "$a_dev" ] || return 1; a_dev="$path" ;;
+        esac
+    done
+    [ -n "$b_dev" ] && [ -n "$a_dev" ] || {
+        printf '%s\n' 'ERROR: unique b_header and kernel1 partitions required' >&2; return 1;
+    }
+    [ "$(cat "$b_dev/size")" = 131072 ] &&
+    [ "$(cat "$b_dev/erasesize")" = 131072 ] &&
+    [ "$(cat "$b_dev/offset")" = 101580800 ] &&
+    [ "$(cat "$a_dev/size")" = 47185920 ] &&
+    [ "$(cat "$a_dev/offset")" = 8388608 ] || {
+        printf '%s\n' 'ERROR: MTD geometry/offset mismatch' >&2; return 1;
+    }
+    b_flags="$(cat "$b_dev/flags")"
+    a_flags="$(cat "$a_dev/flags")"
+    is_qualified || {
+        printf '%s\n' 'ERROR: experimental build protects b_header; pass --force-qualified or create /etc/sr7110-stock-fallback-qualified after verifying A-slot fallback' >&2
+        return 1
+    }
+    [ "$((b_flags & 0x400))" -ne 0 ] && [ "$((a_flags & 0x400))" -eq 0 ] || {
+        printf '%s\n' 'ERROR: b_header must be writable and kernel1 read-only' >&2; return 1;
+    }
+    command -v mtd >/dev/null 2>&1 || return 1
+    printf '%s\n' 'OK: qualified target layout; only B-header may be invalidated'
+}
+
+MODE=''
+for arg in "$@"; do
+    case "$arg" in
+        --force-qualified) FORCE_QUALIFIED=1 ;;
+        --check|--confirm) [ -z "$MODE" ] || { usage; exit 1; }; MODE="$arg" ;;
+        --help|-h) usage; exit 0 ;;
+        *) usage; exit 1 ;;
+    esac
+done
+
+case "$MODE" in
+    --check) check_partitions ;;
+    --confirm|'')
+        check_partitions
+        if [ -z "$MODE" ]; then
+            printf 'Type STOCK to invalidate the B header: '
+            read -r answer
+            [ "$answer" = STOCK ] || exit 1
+        fi
+        logger -t sr7110-switch-stock 'Invalidating B header after qualified fallback checks'
+        mtd erase b_header
+        sync
+        reboot
+        ;;
+esac

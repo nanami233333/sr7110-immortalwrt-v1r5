@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# V1R2 upgrade migration for keep-overlay upgrades from V1R1 where
+# 99-sr7110-opt-defaults may already have been whited out in /overlay.
+set -u
+
+# 1. Refresh updated V1R2 runtime scripts from /rom
+for f in \
+	/etc/init.d/sr7110-feature-guard \
+	/etc/hotplug.d/iface/25-sr7110-wan-subnet-guard \
+	/etc/hotplug.d/iface/95-sr7110-pppoe-rps \
+	/etc/init.d/sr7110-wifi-watchdog \
+	/usr/sbin/sr7110-wifi-watchdog \
+	/usr/libexec/zx279133-wan-ports \
+	/bin/genwancfg \
+	/etc/sysctl.d/99-sr7110-opt.conf
+do
+	[ -f "/rom$f" ] && cp -p "/rom$f" "$f" 2>/dev/null || true
+done
+[ -x /etc/init.d/sr7110-feature-guard ] && /etc/init.d/sr7110-feature-guard enable >/dev/null 2>&1 || true
+
+# 2. Repair keyless Wi-Fi sections from V1R1 and ensure both radios are enabled
+wifi_changed=0
+for r in radio0 radio1; do
+	if uci -q get "wireless.${r}" >/dev/null && [ "$(uci -q get "wireless.${r}.disabled")" = "1" ]; then
+		uci set "wireless.${r}.disabled=0"
+		wifi_changed=1
+	fi
+done
+for iface in default_radio0 default_radio1; do
+	if uci -q get "wireless.${iface}" >/dev/null; then
+		enc="$(uci -q get "wireless.${iface}.encryption" || true)"
+		key="$(uci -q get "wireless.${iface}.key" || true)"
+		case "$enc" in
+			psk*|sae*)
+				if [ -z "$key" ]; then
+					uci set "wireless.${iface}.key=__SR7110_WIFI_KEY__"
+					wifi_changed=1
+				fi
+				;;
+		esac
+	fi
+done
+[ "$wifi_changed" = 1 ] && uci commit wireless
+
+# 3. Ensure upstream-router DHCP/DNS & IPv6 hybrid settings
+if uci -q get dhcp.@dnsmasq[0] >/dev/null; then
+	uci set dhcp.@dnsmasq[0].rebind_protection='0'
+fi
+if uci -q get dhcp.lan >/dev/null; then
+	uci set dhcp.lan.force='1'
+	uci -q del_list dhcp.lan.dhcp_option='3,192.168.5.1' || true
+	uci -q del_list dhcp.lan.dhcp_option='6,192.168.5.1' || true
+	uci set dhcp.lan.dhcpv6='hybrid'
+	uci set dhcp.lan.ra='hybrid'
+	uci set dhcp.lan.ndp='hybrid'
+fi
+if uci -q get dhcp.wan6 >/dev/null; then
+	uci set dhcp.wan6.dhcpv6='hybrid'
+	uci set dhcp.wan6.ra='hybrid'
+	uci set dhcp.wan6.ndp='hybrid'
+fi
+uci commit dhcp
+
+exit 0

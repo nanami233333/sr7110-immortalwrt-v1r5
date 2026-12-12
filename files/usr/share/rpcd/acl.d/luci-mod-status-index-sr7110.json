@@ -1,0 +1,11 @@
+{
+	"luci-mod-status-index-sr7110": {
+		"description": "Grant access to SR7110 hardware, temperature, and offload status display",
+		"read": {
+			"ubus": {
+				"luci.sr7110-hw": [ "status" ],
+				"luci": [ "getTempInfo" ]
+			}
+		}
+	}
+}

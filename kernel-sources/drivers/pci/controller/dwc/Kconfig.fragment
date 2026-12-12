@@ -1,0 +1,9 @@
+config PCIE_ZX279133
+	bool "ZTE ZX279133 PCIe0 Gen3 x2 host controller"
+	depends on ARM64 && OF && PCI && GPIOLIB && COMMON_CLK && RESET_CONTROLLER
+	select PCIE_DW_HOST
+	select MFD_SYSCON
+	help
+	  Say Y here to enable the DesignWare-based PCIe0 Gen3 x2 Root Complex
+	  controller on ZTE ZX279133 SoCs (such as ZTE SR7110 / SR7115 BE5100 Pro+
+	  with MediaTek MT7992 Wi-Fi 7).

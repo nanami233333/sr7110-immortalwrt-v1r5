@@ -1,0 +1,2 @@
+obj-$(CONFIG_PCIE_ZX279133) += pcie-zx279133-host.o
+pcie-zx279133-host-y := pcie-zx279133.o zx279133-phy.o

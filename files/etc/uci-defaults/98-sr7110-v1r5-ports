@@ -1,0 +1,40 @@
+#!/bin/sh
+# Physical LAN1 is XMAC0. Only migrate the previous default bridge layout.
+set -eu
+if [ "$(uci -q get network.wan.device)" = eth0 ] &&
+   [ "$(uci -q get network.lan_bridge.name)" = br-lan ] &&
+   [ "$(uci -q get network.lan_bridge.ports)" = 'lan1 lan-cpu0 lan-cpu2' ] &&
+   ! uci -q get network.iptv >/dev/null; then
+    uci set network.wan.device=lan1
+    uci del_list network.lan_bridge.ports=lan1
+    uci add_list network.lan_bridge.ports=eth0
+    uci commit network
+fi
+for led in wan lan1; do
+    if [ "$(uci -q get system.led_${led}.sysfs)" = "sr7110:$led" ]; then
+        uci delete "system.led_${led}"
+    fi
+done
+if [ "$(uci -q get system.led_lan2.dev)" = lan-cpu0 ] &&
+   [ "$(uci -q get system.led_lan3.dev)" = lan-cpu2 ]; then
+    uci set system.led_lan2.dev=lan-cpu2
+    uci set system.led_lan3.dev=lan-cpu0
+fi
+uci commit system
+
+# Refresh system scripts & LuCI hardware panel from /rom so stale overlay copies do not shadow updates
+for f in \
+	/etc/board.json \
+	/etc/board.d/99-z-sr7110-physical-ports \
+	/etc/init.d/sr7110-feature-guard \
+	/usr/libexec/zx279133-wan-ports \
+	/usr/share/rpcd/ucode/sr7110_extra \
+	/www/luci-static/resources/view/network/sr7110-nat-iptv.js \
+	/usr/share/rpcd/ucode/sr7110_hw \
+	/www/luci-static/resources/view/status/include/15_sr7110_hw.js
+do
+	[ -f "/rom$f" ] && cp -p "/rom$f" "$f" 2>/dev/null || true
+done
+
+[ -x /usr/libexec/zx279133-wan-ports ] && /usr/libexec/zx279133-wan-ports >/dev/null 2>&1 || true
+exit 0
