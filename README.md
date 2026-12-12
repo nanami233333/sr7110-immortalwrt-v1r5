@@ -2,6 +2,10 @@
 
 适用于中兴巡天 BE5100 Pro+（SR7110，3B7）的板级适配源码快照。基于 [zte-5100pro-](https://github.com/nanami233333/zte-5100pro-/tree/e4457576d95c33e7b7a55bf8d12b18653bbd48b1) 及本地 V1R5 修改，实机内核为 Linux 6.18.38+。
 
+**[完整刷写教程 · 原厂首次适配、旧版升级、回退与故障处理](docs/FLASHING-GUIDE.md)**
+
+刷机前请先准备配套工具和本机校准的 `SR71WEB1` 固件。Release 中的 APK 仅用于安装 Nikki 核心。已在 V1R5 的设备无需为安装 Nikki 重新刷机。
+
 [下载 Nikki 压缩核心](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/tag/v1r5) · [安装与重建](nikki/README.md) · [许可说明](LICENSE)
 
 ## 实机记录
