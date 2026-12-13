@@ -65,7 +65,7 @@ define Build/Compile
 	rm -rf $(PKG_BUILD_DIR)/mcore $(PKG_BUILD_DIR)/core.sqfs $(PKG_BUILD_DIR)/extracted
 	mkdir -p $(PKG_BUILD_DIR)/mcore $(PKG_BUILD_DIR)/extracted/nikki $(PKG_BUILD_DIR)/extracted/app $(PKG_BUILD_DIR)/extracted/i18n
 	python3 -c "import hashlib, pathlib, zlib; apk = pathlib.Path('$(PKG_BUILD_DIR)/mihomo-meta-1.19.35.apk').read_bytes(); assert apk.startswith(b'ADBd'); raw = zlib.decompress(apk[4:], -15); start = raw.index(b'\x7fELF'); core = raw[start:start+57139464]; assert hashlib.sha256(core).hexdigest() == '1cf2020849ec9edac201f7f1fb62e82159e1a9412b2eee5b9e96179dee84e5c5'; out = pathlib.Path('$(PKG_BUILD_DIR)/mcore/mihomo'); out.write_bytes(core); out.chmod(0o755)"
-	$(STAGING_DIR_HOST)/bin/mksquashfs4 $(PKG_BUILD_DIR)/mcore $(PKG_BUILD_DIR)/core.sqfs -noappend -all-root -comp xz -b 1024k -nopad
+	$(STAGING_DIR_HOST)/bin/mksquashfs4 $(PKG_BUILD_DIR)/mcore $(PKG_BUILD_DIR)/core.sqfs -noappend -all-root -comp xz -b 1024k
 	$(STAGING_DIR_HOST)/bin/apk extract --allow-untrusted --no-chown --destination $(PKG_BUILD_DIR)/extracted/nikki $(PKG_BUILD_DIR)/nikki-2026.12.12-r1.apk
 	$(STAGING_DIR_HOST)/bin/apk extract --allow-untrusted --no-chown --destination $(PKG_BUILD_DIR)/extracted/app $(PKG_BUILD_DIR)/luci-app-nikki-1.27.0-r1.apk
 	$(STAGING_DIR_HOST)/bin/apk extract --allow-untrusted --no-chown --destination $(PKG_BUILD_DIR)/extracted/i18n $(PKG_BUILD_DIR)/luci-i18n-nikki-zh-cn-*.apk
@@ -80,20 +80,7 @@ endef
 define Package/sr7110-mihomo-squashfs/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib/sr7110-mihomo/core $(1)/usr/libexec
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/core.sqfs $(1)/usr/lib/sr7110-mihomo/core.sqfs
-	printf '%s\n' \
-		'#!/bin/sh' \
-		'set -eu' \
-		'base=/usr/lib/sr7110-mihomo' \
-		'if [ ! -x "$$base/core/mihomo" ]; then' \
-		'  (' \
-		'    flock -x 9 || exit 1' \
-		'    if [ ! -x "$$base/core/mihomo" ]; then' \
-		'      mount -t squashfs -o loop,ro,nodev,nosuid "$$base/core.sqfs" "$$base/core"' \
-		'    fi' \
-		'  ) 9<"$$base/core.sqfs"' \
-		'fi' \
-		'exec "$$base/core/mihomo" "$$@"' > $(1)/usr/bin/mihomo
-	chmod 0755 $(1)/usr/bin/mihomo
+	$(INSTALL_BIN) ./mihomo-wrapper.sh $(1)/usr/bin/mihomo
 	$(LN) ../bin/mihomo $(1)/usr/libexec/mihomo
 endef
 

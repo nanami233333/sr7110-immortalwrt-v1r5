@@ -36,11 +36,20 @@ src, dst = map(Path, sys.argv[1:])
 text = src.read_text()
 assert text.count('\tmount_root done\n') == 1
 dst.write_text(text.replace('\tmount_root done\n', """	if [ -f /tmp/.sr7110-overlay-started ] && [ ! -e /proc/device-tree/chosen/zte,sr7110-ram-test ]; then
-        mount_root done || return 1
+        /sbin/mount_root done || return 1
         rm -f /tmp/.sr7110-overlay-started
     fi
 """))
 PYDONE
+cat > "$work/out/etc/uci-defaults/99-sr7110-luci-zh" <<'ZHEOF'
+#!/bin/sh
+uci -q batch <<'UCI' >/dev/null
+set luci.main.lang='zh_cn'
+set luci.languages.zh_cn='简体中文 (Simplified Chinese)'
+commit luci
+UCI
+exit 0
+ZHEOF
 cd "$work/out"
 sed -i "s/option hostname 'ImmortalWrt'/option hostname 'iStoreOS'/" etc/config/system
 chmod 755 etc/init.d/* etc/hotplug.d/iface/* etc/uci-defaults/* sbin/* usr/sbin/* usr/libexec/zx279133-wan-ports

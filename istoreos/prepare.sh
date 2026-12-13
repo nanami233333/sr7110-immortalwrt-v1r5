@@ -23,6 +23,15 @@ cat > "$z/base-files/lib/upgrade/platform.sh" <<'GUARD'
 platform_check_image() { echo 'SR7110 requires device-specific A/B packaging' >&2; return 1; }
 platform_do_upgrade() { return 1; }
 GUARD
+rm -f package/base-files/files/usr/sbin/mount_root
+for _rst in package/base-files/files/sbin/factoryreset package/base-files/files/sbin/firstboot; do
+    cat > "$_rst" <<'GUARD'
+#!/bin/sh
+echo 'SR7110 shares SPI-NAND rootfs_data with stock; block-dd factoryreset is disabled' >&2
+exit 1
+GUARD
+    chmod 755 "$_rst"
+done
 cp "$base"/package/kernel/linux/modules/{crypto,lib}.mk package/kernel/linux/modules/
 git apply "$here/symvers.patch"
 cp "$here"/500-*.patch package/kernel/mac80211/patches/build/
@@ -30,6 +39,7 @@ cp "$here/../wireless/patches/100-sr7110-mt7992-eeprom.patch" package/kernel/mt7
 mkdir -p package/sr7110-nikki
 cp "$here/sr7110-nikki.mk" package/sr7110-nikki/Makefile
 cp "$here/patch-nikki.py" package/sr7110-nikki/patch-nikki.py
+cp "$here/mihomo-wrapper.sh" package/sr7110-nikki/mihomo-wrapper.sh
 # Same upstream fstools revision, different overlay subdirectory from V1R5.
 for tree in "$base" .; do
     grep -qx 'PKG_SOURCE_VERSION:=16718b6e3c0fc7db7be6ae5848db0eae88ac8a8b' "$tree/package/system/fstools/Makefile"
@@ -46,6 +56,6 @@ for broken in luci-app-weechat gst1-plugins-base dmapd gnunet gnunet-fuse gst1-l
     ./scripts/feeds uninstall "$broken" >/dev/null 2>&1 || true
 done
 make defconfig
-for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
+for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware iwinfo wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
 grep -Fx CONFIG_USE_APK=y .config
 grep -Fx CONFIG_TARGET_zte_zx279133_DEVICE_zte_zxslc-sr7110=y .config

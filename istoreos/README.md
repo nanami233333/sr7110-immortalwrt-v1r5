@@ -27,21 +27,22 @@ make -j8 V=s
 bash "$PORT/istoreos/verify.sh"
 ```
 
-[准备脚本](prepare.sh) 只接受干净的编译树与未打补丁的内核源码副本。保留 iStoreOS 的 APK、LuCI、fw4、hostapd 和 PPP，卸载 15 个当前软件源中未使用的残缺可选扩展包使 `make defconfig` 实现零警告；`mac80211` 与 `mt76` 补丁均以零 fuzz、零 offset 应用。预集成 `sr7110-nikki`（[Makefile](sr7110-nikki.mk) + [patch-nikki.py](patch-nikki.py)）：在只读 ROM 中内置 `sr7110-mihomo-squashfs`（Mihomo Meta 1.19.35 1 MiB XZ 压缩核心）、`nikki` 1.27.0、`luci-app-nikki`、`luci-i18n-nikki-zh-cn` 与 `yq`（不占用 `/overlay`；默认禁用；将 `cache.db` 与 `ui` 软链至 `/tmp/nikki-run` 并隔离 `-t` 校验至 `/var/run/nikki/test`，避免 30 MiB JFFS2 阻塞与锁超时）。镜像模板使用 `mediatek,mtd-eeprom`，正式机打包须替换为本机校准 EEPROM，缺失校准时禁止回退到通用 EEPROM。
+[准备脚本](prepare.sh) 只接受干净的编译树与未打补丁的内核源码副本。保留 iStoreOS 的 APK、LuCI、fw4、hostapd 和 PPP，卸载 15 个当前软件源中未使用的残缺可选扩展包使 `make defconfig` 实现零警告，移除遮蔽 `/sbin/mount_root`（导致仅挂载只读 SquashFS 的上游 `/usr/sbin/mount_root`）并用共享分区保护脚本替换会擦除 `rootfs_data` 头部 512 字节的 `factoryreset`/`firstboot`；`mac80211` 与 `mt76` 补丁均以零 fuzz、零 offset 应用。预集成 `sr7110-nikki`（[Makefile](sr7110-nikki.mk) + [patch-nikki.py](patch-nikki.py) + [mihomo-wrapper.sh](mihomo-wrapper.sh)）：在只读 ROM 中内置 4K 块对齐的 `sr7110-mihomo-squashfs`（Mihomo Meta 1.19.35 1 MiB XZ 压缩核心）、`nikki` 1.27.0、`luci-app-nikki`、`luci-i18n-nikki-zh-cn` 与 `yq`（不占用 `/overlay`；默认禁用；将 `cache.db` 与 `ui` 软链至 `/tmp/nikki-run` 并隔离 `-t` 校验至 `/var/run/nikki/test`，避免 30 MiB JFFS2 阻塞与锁超时）。镜像模板使用 `mediatek,mtd-eeprom`，正式机打包须替换为本机校准 EEPROM，缺失校准时禁止回退到通用 EEPROM。
 
-[板级文件](stage.sh) 使用白名单（含 `sr7110-switch-stock` 命令行及 LuCI 页面与 NAT/IPTV 工具）。默认 LAN 为 192.168.5.1，物理 LAN1 为 eth0，WAN 为 lan1。每次暂存生成随机无线密钥，首启用有线连接设置管理密码及无线密码。原机的上级 Wi-Fi 凭据、Nikki 订阅和软件包不会随源码迁移。固件、编译目录和日志按敏感数据保管。
+[板级文件](stage.sh) 使用白名单（含默认中文 Argon 界面、`sr7110-switch-stock` 命令行及 LuCI 页面与 NAT/IPTV 工具，并将 `80_mount_root`/`done` 显式固定为 `/sbin/mount_root`）。默认 LAN 为 192.168.5.1，物理 LAN1 为 eth0，WAN 为 lan1。每次暂存生成随机无线密钥，首启用有线连接设置管理密码及无线密码。原机的上级 Wi-Fi 凭据、Nikki 订阅和软件包不会随源码迁移。固件、编译目录和日志按敏感数据保管。
 
 iStoreOS 的写入目录为 `/overlay/.isto`，V1R5 为 `/overlay/.owrt`，二者共用 30 MiB rootfs_data。切换系统后先核实可用空间。不要格式化共享分区。保留 B 分区布局校验、RAM 启动保护和通用升级拒绝逻辑。未验证恢复出厂设置、系统升级和商店内核模块兼容性。只安装与本次内核 ABI、签名和架构匹配的包。
 
-## 离线构建与双校验结果
+## 离线构建与实机验收结果
 
 在上述固定版本上完成完整构建，全流程设备树编译 `0` 警告、补丁 `0` fuzz、`make defconfig` `0` 警告：
 
 - **ARM64 Kernel `Image`**：`19,294,216` 字节，包含 ZX279133 卸载初始化、流表和端口统计函数。
 - **离线 FIT（`offline.itb`）**：`5,697,704` 字节，距 `0x5fffdf` 上限余 `593,719` 字节；含持久化 B 槽设备树（`15,992` 字节）。
 - **RAM 校验 FIT（`ram-qualify.itb`）**：`5,697,964` 字节，距 `0x5fffdf` 上限余 `593,459` 字节，`ram_test: true` 校验通过。
-- **SquashFS RootFS**：`32,328,920` 字节，计入 `0x314` 预留头后距 `0x2440000` B 槽窗口余 `5,681,172` 字节；解包检查通过（含 iStore、Argon、MT7992 固件、PPPoE、nftables 卸载模块与预集成 ROM 版 Nikki）。
-- **本地回归与实机状态**：11 项单元测试与 8 类 `check_port.py` 静态检查全数通过；配合本机真实 `mt7992-eeprom.bin` 生成的 `SR71WEB1` B 槽单文件整机包已同时通过 Python `cli.py validate` 与原生 C U-Boot 校验器，实机上电启动与在线 NPU 包计数压测待切换刷写后执行。
+- **SquashFS RootFS**：`32,268,150` 字节，计入 `0x314` 预留头后距 `0x2440000` B 槽窗口余 `5,741,942` 字节；解包检查通过（含 iStore、Argon、`iwinfo`、MT7992 固件、PPPoE、nftables 卸载模块、`exec "$base/core/mihomo" "$@"` 与 4K 对齐 `core.sqfs`）。
+- **本地回归与双校验**：`12` 项单元测试与 `8` 类 `check_port.py` 静态检查全数通过；配合本机真实 `mt7992-eeprom.bin` 生成的 `SR71WEB1` B 槽单文件整机包已同时通过 Python `cli.py validate` 与原生 C U-Boot 校验器。
+- **SR7110 3B7 实机 B 槽冷启动验收（无线中继上联环境）**：实机已从原厂 A 槽写入 B 槽并冷启动进入 iStoreOS 25.12.6（Linux 6.18.38），共享 30 MiB `rootfs_data` 可写 `/overlay/.isto` 挂载正常（保留原厂与 `.owrt` 数据同时保持充足剩余空间），简体中文 Argon LuCI、iStore 后端、Dropbear SSH、2.5G LAN1（`eth0` 2500 Mbps）、MT7992 2.4G/5G Wi-Fi 7（EHT80）及 5 GHz `wwan` 中继、`Mihomo Meta v1.19.35` 只读挂载与 0 警告直连/代理转发均实测通过；ZX279133 PPU 微码、`zx279133-flow-ports`（`native 1 probe 1 fault 0 prepared 1`）、`luci.sr7110-hw` 遥测与 `sr7110-feature-guard` 无有线 WAN/开启代理保护策略已实机核实，有线 `lan1` 口持续转发下的硬件流表 `hw_packets` 计数待接入有线 WAN 且关闭代理时单独复测。
 
 在编译树中运行以下命令，可将本次验证的组件导出到一个尚不存在的私有目录。目录包含无线密钥和本地微码，请勿上传。
 

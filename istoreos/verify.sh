@@ -32,7 +32,7 @@ bytes=$(stat -c %s "$root")
 set -- bin/targets/zte/zx279133/*.manifest
 [[ $# == 1 && -s $1 ]]
 manifest=$1
-for pkg in istoreos-files luci-theme-argon luci-app-store luci-compat kmod-mt7996e kmod-mt7992-23-firmware wpad-openssl firewall4 kmod-nft-offload ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do
+for pkg in istoreos-files luci-theme-argon luci-app-store luci-compat kmod-mt7996e kmod-mt7992-23-firmware iwinfo wpad-openssl firewall4 kmod-nft-offload ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do
     grep -F "$pkg - " "$1" | grep "^$pkg "
 done
 work=$(mktemp -d)
@@ -48,6 +48,10 @@ done
 test -d "$fs/www/luci-static/resources/view/nikki"
 grep -q "option 'enabled' '0'" "$fs/etc/config/nikki"
 test -x "$fs/usr/bin/mihomo"
+sh -n "$fs/usr/bin/mihomo"
+grep -Fx 'exec "$base/core/mihomo" "$@"' "$fs/usr/bin/mihomo"
+core_sqfs_bytes=$(stat -c %s "$fs/usr/lib/sr7110-mihomo/core.sqfs")
+((core_sqfs_bytes % 4096 == 0)) || { echo 'core.sqfs is not 4K-aligned' >&2; exit 1; }
 test -x "$fs/etc/init.d/nikki"
 for part in rom_patch dsp wa wm; do
     test -s "$fs/lib/firmware/mediatek/mt7996/mt7992_${part}_23.bin"
@@ -68,7 +72,13 @@ done
 test -x "$fs/usr/sbin/sr7110-switch-stock"
 test -x "$fs/sbin/tempinfo"
 grep -q 'sr7110-overlay-started' "$fs/etc/init.d/done"
+grep -q '/sbin/mount_root done' "$fs/etc/init.d/done"
 grep -q 'sr7110_bdata_admit' "$fs/lib/preinit/80_mount_root"
+grep -q '/sbin/mount_root start' "$fs/lib/preinit/80_mount_root"
+! test -e "$fs/usr/sbin/mount_root"
+test -x "$fs/sbin/mount_root"
+grep -q 'block-dd factoryreset is disabled' "$fs/sbin/factoryreset"
+test -x "$fs/etc/uci-defaults/99-sr7110-luci-zh"
 grep -q 'platform_do_upgrade() { return 1;' "$fs/lib/upgrade/platform.sh"
 grep -aqF '/.isto' "$fs/lib/libfstools.so"
 test -s "$fs/etc/config/wireless"

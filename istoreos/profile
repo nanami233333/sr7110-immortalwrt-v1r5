@@ -27,6 +27,7 @@ CONFIG_PACKAGE_kmod-nft-offload=y
 CONFIG_PACKAGE_kmod-mt7996e=y
 CONFIG_PACKAGE_kmod-mt7992-firmware=y
 CONFIG_PACKAGE_kmod-mt7992-23-firmware=y
+CONFIG_PACKAGE_iwinfo=y
 CONFIG_PACKAGE_iw-full=y
 CONFIG_PACKAGE_wpad-openssl=y
 CONFIG_PACKAGE_kmod-tcp-bbr=y

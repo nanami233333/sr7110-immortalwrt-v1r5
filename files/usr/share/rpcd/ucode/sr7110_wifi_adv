@@ -11,7 +11,7 @@ function parse_hostapd_confs() {
 		if (!txt)
 			continue;
 		// Match both multi-radio (hostapd-phy0.0.conf, hostapd-phy0.1.conf) and single-phy (hostapd-phy0.conf)
-		let m = match(f, /hostapd-(phy[0-9]+(?:\.[0-9]+)?)\.conf$/);
+		let m = match(f, /hostapd-(phy[0-9]+(\.[0-9]+)?)\.conf$/);
 		let phy = m ? m[1] : f;
 		let info = {
 			file: f,

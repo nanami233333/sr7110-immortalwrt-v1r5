@@ -91,7 +91,7 @@ do_mount_root() {
 	# Only the separate rootfs_data partition may be writable.
 	# Reject an unexpected MTD layout before fstools can initialize an overlay.
 	sr7110_bdata_admit || { echo "SR7110 B-data admission failed" >&2; exit 1; }
-	mount_root start || { echo "SR7110 persistent overlay failed" >&2; exit 1; }
+	/sbin/mount_root start || { echo "SR7110 persistent overlay failed" >&2; exit 1; }
 	# The late init script must never finalize an overlay on a RAM boot.
 	: > /tmp/.sr7110-overlay-started || exit 1
 	boot_run_hook preinit_mount_root

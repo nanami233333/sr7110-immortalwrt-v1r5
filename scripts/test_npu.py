@@ -86,3 +86,18 @@ apply_guard
                 Path(d, 'carrier').write_text(str(carrier))
                 result = subprocess.check_output(['sh', '-c', guard + f'\nnikki={nikki}; sqm={sqm}\n' + mock], cwd=d, text=True)
                 self.assertEqual(''.join(result.split()), expected)
+
+    def test_full_status_call(self):
+        script = RPC.replace(
+            "import { connect } from 'ubus';",
+            "function connect() { return { call: () => ({ up: false }), disconnect: () => true }; }",
+        ).replace(
+            "return { 'luci.sr7110-hw': methods };",
+            "print(methods.status.call());",
+        )
+        result = json.loads(subprocess.check_output(['ucode', '-e', script]))
+        self.assertIn('cpu', result)
+        self.assertIn('wifi', result)
+        self.assertIn('ethernet', result)
+        self.assertIn('npu', result)
+        self.assertIn('sw_offload', result)

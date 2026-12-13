@@ -1,6 +1,6 @@
 ﻿# ZTE SR7110 · ImmortalWrt 25.12.1 · V1R5
 
-**[iStoreOS 25.12 与 ZX279133 NPU 移植](istoreos/README.md)** · 独立构建、ROM 预集成 Nikki、零警告设备树与 `SR71WEB1` 离线双校验已就绪，待实机切槽刷写与硬件流表包计数实测。V1R5 仍是当前已上机运行基线。
+**[iStoreOS 25.12 与 ZX279133 NPU 移植](istoreos/README.md)** · 已完成 SR7110 3B7 实机 B 槽冷启动验收：可写 `/overlay/.isto`、简体中文 Argon LuCI、iStore、2.5G LAN1、MT7992 Wi-Fi 7（2.4G/5G AP 与 5G 中继）、ROM 预集成 Nikki、ZX279133 PPU 探测与代理/无有线 WAN 防护策略均已实测通过；仅接入有线 WAN 并关闭代理下的 `hw_packets` 包计数待单独复测。V1R5 仍是历史基线。
 
 适用于中兴巡天 BE5100 Pro+（SR7110，3B7）的板级适配源码快照。基于 [zte-5100pro-](https://github.com/nanami233333/zte-5100pro-/tree/e4457576d95c33e7b7a55bf8d12b18653bbd48b1) 及本地 V1R5 修改，实机内核为 Linux 6.18.38+。
 

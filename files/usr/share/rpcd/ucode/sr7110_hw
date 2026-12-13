@@ -98,7 +98,7 @@ function get_wifi_info(u) {
 
 	let net_devs = sort(lsdir('/sys/class/net') || []);
 	for (let ifname in net_devs) {
-		if (!match(ifname, /^(phy\d+(?:\.\d+)?-ap\d+|wlan\d+(?:-\d+)?)$/))
+		if (!match(ifname, /^(phy[0-9]+(\.[0-9]+)?-ap[0-9]+|wlan[0-9]+(-[0-9]+)?)$/))
 			continue;
 		let r = get_radio_live(ifname, null);
 		if (!r || !r.up || !r.freq_mhz)
