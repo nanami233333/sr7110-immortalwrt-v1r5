@@ -1,6 +1,6 @@
 ﻿# ZTE SR7110 · ImmortalWrt 25.12.1 · V1R5
 
-**[iStoreOS 25.12 与 ZX279133 NPU 实验移植](istoreos/README.md)** · 独立构建与实机验收说明。V1R5 刷写教程只适用于原版 V1R5。
+**[iStoreOS 25.12 与 ZX279133 NPU 移植](istoreos/README.md)** · 独立构建、ROM 预集成 Nikki、零警告设备树与 `SR71WEB1` 离线双校验已就绪，待实机切槽刷写与硬件流表包计数实测。V1R5 仍是当前已上机运行基线。
 
 适用于中兴巡天 BE5100 Pro+（SR7110，3B7）的板级适配源码快照。基于 [zte-5100pro-](https://github.com/nanami233333/zte-5100pro-/tree/e4457576d95c33e7b7a55bf8d12b18653bbd48b1) 及本地 V1R5 修改，实机内核为 Linux 6.18.38+。
 

@@ -85,15 +85,15 @@ def main():
                           '-o', '/dev/null', str(path)], path.name)
             for kind in re.findall(r'Warning \(([^)]+)\)', result.stderr):
                 warnings[kind] += 1
+            if result.stderr.strip():
+                failures.append(f'{path.name}: {result.stderr.strip()}')
             counts['device_tree'] += 1
     else:
         skipped.append('DTS compilation: dtc unavailable')
     ucode = args.ucode or shutil.which('ucode')
     if ucode:
         for path in sorted((repo / 'files/usr/share/rpcd/ucode').iterdir()):
-            mode = '-c'
-            if path.name == 'luci':
-                mode = '-cdynlink=luci.sys,dynlink=luci.version,dynlink=luci.core,dynlink=luci.zoneinfo'
+            mode = '-cdynlink=fs,dynlink=uci,dynlink=ubus,dynlink=luci.sys,dynlink=luci.version,dynlink=luci.core,dynlink=luci.zoneinfo'
             run([ucode, mode, '-o', '/dev/null', str(path)], path.name)
             counts['rpc_ucode'] += 1
     else:

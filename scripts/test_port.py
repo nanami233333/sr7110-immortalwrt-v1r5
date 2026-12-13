@@ -53,8 +53,10 @@ class PortTests(unittest.TestCase):
     def test_compiled_partitions_and_preinit(self):
         for variant in ('qualified-ram', 'persistent-bdata'):
             src = REPO / 'dts' / f'sr7110-{variant}.dts'
-            dtb = subprocess.run([DTC, '-I', 'dts', '-O', 'dtb', str(src)],
-                                 capture_output=True, check=True).stdout
+            proc = subprocess.run([DTC, '-I', 'dts', '-O', 'dtb', '-i', str(REPO / 'dts'), str(src)],
+                                  capture_output=True, check=True)
+            self.assertEqual(proc.stderr, b'')
+            dtb = proc.stdout
             props, _ = parse_fdt(dtb)
             hog = '/soc/gpio@10d10040/external-phy-enable:'
             self.assertIn(hog + 'output-high', props)

@@ -1,6 +1,6 @@
 --- a/mt7996/eeprom.c
 +++ b/mt7996/eeprom.c
-@@ -4,8 +4,22 @@
+@@ -4,9 +4,23 @@
   */
 
  #include <linux/firmware.h>
@@ -23,7 +23,8 @@
 +
  static int mt7996_check_eeprom(struct mt7996_dev *dev)
  {
-@@ -144,7 +158,7 @@
+ 	u8 *eeprom = dev->mt76.eeprom.data;
+@@ -144,7 +158,7 @@ mt7996_eeprom_check_or_use_default(struct mt7996_dev *dev, bool use_default)
  	if (ret)
  		return ret;
 
@@ -32,7 +33,7 @@
  		dev_err(dev->mt76.dev, "Invalid default bin\n");
  		ret = -EINVAL;
  		goto out;
-@@ -153,6 +167,13 @@
+@@ -159,6 +173,13 @@ mt7996_eeprom_check_or_use_default(struct mt7996_dev *dev, bool use_default)
  	if (!use_default && mt7996_eeprom_variant_valid(dev, fw->data))
  		goto out;
 
@@ -46,7 +47,7 @@
  	dev_warn(dev->mt76.dev, "eeprom load fail, use default bin\n");
  	memcpy(eeprom, fw->data, MT7996_EEPROM_SIZE);
  	dev->eeprom_mode = EEPROM_MODE_DEFAULT_BIN;
-@@ -169,13 +190,32 @@
+@@ -175,15 +196,34 @@ static int mt7996_eeprom_load(struct mt7996_dev *dev)
  	bool use_default = false;
  	int ret, i;
 
@@ -79,3 +80,5 @@
 +	}
 +
  	memset(dev->mt76.eeprom.data, 0, MT7996_EEPROM_SIZE);
+ 	if (mt7996_has_ext_eeprom(dev)) {
+ 		/* external eeprom mode */

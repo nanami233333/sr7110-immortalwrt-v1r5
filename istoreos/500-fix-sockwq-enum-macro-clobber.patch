@@ -1,6 +1,6 @@
 --- a/backport-include/linux/net.h
 +++ b/backport-include/linux/net.h
-@@ -2,12 +2,15 @@
+@@ -2,13 +2,16 @@
  #define __BACKPORT_LINUX_NET_H
  #include_next <linux/net.h>
  #include <linux/static_key.h>

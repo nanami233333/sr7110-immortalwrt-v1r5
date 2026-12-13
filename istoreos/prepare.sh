@@ -27,6 +27,9 @@ cp "$base"/package/kernel/linux/modules/{crypto,lib}.mk package/kernel/linux/mod
 git apply "$here/symvers.patch"
 cp "$here"/500-*.patch package/kernel/mac80211/patches/build/
 cp "$here/../wireless/patches/100-sr7110-mt7992-eeprom.patch" package/kernel/mt76/patches/0900-sr7110-eeprom.patch
+mkdir -p package/sr7110-nikki
+cp "$here/sr7110-nikki.mk" package/sr7110-nikki/Makefile
+cp "$here/patch-nikki.py" package/sr7110-nikki/patch-nikki.py
 # Same upstream fstools revision, different overlay subdirectory from V1R5.
 for tree in "$base" .; do
     grep -qx 'PKG_SOURCE_VERSION:=16718b6e3c0fc7db7be6ae5848db0eae88ac8a8b' "$tree/package/system/fstools/Makefile"
@@ -39,8 +42,10 @@ sed -i 's/\.owrt/.isto/g' package/system/fstools/patches/20[0-5]-*.patch
 sed -i '/DEPENDS:=+ubox .* +blkid$/s/$/ +fstools/' package/system/fstools/Makefile
 cp "$here/profile" .config
 printf 'CONFIG_EXTERNAL_KERNEL_TREE="%s"\n' "$kernel" >>.config
-if [[ -L package/feeds/luci/luci-app-weechat ]]; then ./scripts/feeds uninstall luci-app-weechat; fi
+for broken in luci-app-weechat gst1-plugins-base dmapd gnunet gnunet-fuse gst1-libav gst1-plugins-bad gst1-plugins-good gst1-plugins-ugly libdmapsharing libextractor grilo-plugins lcdgrilo luci-app-baidupcs-web prosody; do
+    ./scripts/feeds uninstall "$broken" >/dev/null 2>&1 || true
+done
 make defconfig
-for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
+for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
 grep -Fx CONFIG_USE_APK=y .config
 grep -Fx CONFIG_TARGET_zte_zx279133_DEVICE_zte_zxslc-sr7110=y .config

@@ -1,6 +1,9 @@
 ﻿# Nikki 1.27.0 与 Mihomo Meta 1.19.35
 
-实机可写分区仅有 30 MiB。原始核心 57,139,464 字节，使用 XZ SquashFS 压缩后约 14.3 MiB。`/usr/bin/mihomo` 在首次运行时将核心只读挂载，再执行原始二进制。需要内核支持 loop、SquashFS XZ 和 `flock`。安装后实机剩余约 10.7 MiB，订阅和规则库也会使用空间。
+实机可写分区仅有 30 MiB。原始核心 57,139,464 字节，使用 XZ SquashFS 压缩后约 14.3 MiB。`/usr/bin/mihomo` 在首次运行时将核心只读挂载，再执行原始二进制。需要内核支持 loop、SquashFS XZ 和 `flock`。
+
+- **iStoreOS 25.12 端口**：已在只读 ROM 中预集成 `sr7110-mihomo-squashfs`、`nikki`、`luci-app-nikki`、`luci-i18n-nikki-zh-cn` 与 `yq`（不占用 30 MiB `/overlay` 空间），默认关闭以待用户导入配置后再启用。
+- **V1R5 现有设备**：安装后实机剩余约 10.7 MiB，订阅、Web UI 与规则库也会占用 `/overlay`，请参考文末 JFFS2 与 DNS 优化建议。
 
 ## 安装到相同签名的 V1R5
 
@@ -35,3 +38,12 @@ OPENWRT_DIR=/path/to/immortalwrt sh nikki/build-core.sh /path/to/nikki_aarch64_c
 ```
 
 核心来自 [Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/tree/v1.19.35)，使用 [GPL-3.0](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/LICENSE)。[Nikki 上游源码和打包规则](https://github.com/nikkinikki-org/OpenWrt-nikki/tree/v1.27.0)。压缩包保留原始 ELF 内容。首次安装无须设置开机挂载任务，启动脚本按需挂载。卸载前请先停止 Nikki，确认没有使用核心的进程后卸载 `/usr/lib/sr7110-mihomo/core` 挂载点。
+
+## 常见告警与 30 MiB JFFS2 优化
+
+1. **`[CacheFile] can't open cache file: timeout` 与 JFFS2 写入阻塞**：
+   - **原因**：开启 `fake_ip_cache` 时，`bbolt` 每次查询都会在 30 MiB SPI-NAND JFFS2 上同步刷盘 `cache.db`；在 `/overlay` 接近写满或在线下载 Web UI 产生残留 `downloadUI.tmp` 时极易阻塞。同时默认 `-t` 检查直接指向运行中的 `cache.db` 目录会触发文件锁等待。
+   - **解决**：保持 `fake_ip_cache='0'`，将 `/etc/nikki/run/cache.db` 与 `/etc/nikki/run/ui` 软链到内存 `/tmp/nikki-run`（启动前清理 `downloadUI.tmp`），并将配置校验 `-t` 隔离到 `/var/run/nikki/test`（iStoreOS 端口的 `sr7110-nikki` 打包已默认集成该优化）。
+2. **`dial ... 1.0.0.1:853 / 8.8.8.8:53 ... operation was canceled`**：
+   - **原因**：订阅自带并发的 `dns.fallback` 与海外 DNS IP，配合 `fake-ip` + `respect-rules` 时，国内 DNS（约 20 ms）先返回后取消仍在经代理拨号的海外 DNS 请求。
+   - **解决**：启用 DNS 覆写并仅保留国内 DoH / UDP 上游（如 `223.5.5.5`、`119.29.29.29` / `https://223.5.5.5/dns-query`），移除 `dns.fallback`、`dns.fallback-filter` 与已废弃的 `global-client-fingerprint`。若配置未使用 `geosite` 数据库，保持 `dns_nameserver_policy='0'`。

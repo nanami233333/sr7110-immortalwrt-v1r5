@@ -15,6 +15,7 @@
 | 原厂 B | 用配套工具确认 `stock_b`，先按原厂支持的方式切回有效 A，再重新体检。 |
 | 旧版 ImmortalWrt B | **先离线验包并确认能重新登录原厂**，备份旧系统，再执行下文的 B → A 回退。 |
 | 已在 V1R5，只想安装 Nikki | 无需刷机。直接看 [Nikki 安装指南](../nikki/README.md)。 |
+| 当前是 V1R5 ImmortalWrt B 且想切到 iStoreOS 25.12 NPU | 先备份配置与本机 `SR71WEB1` 包（例如 `SR7110-WEB-3B7-iStoreOS-25.12-NPU-V1R1.bin`），按 `sr7110-switch-stock --confirm` 回到原厂 A 后再写入 B。注意 V1R5（`/overlay/.owrt`）与 iStoreOS（`/overlay/.isto`）共用 30 MiB `rootfs_data`，切系统前先确认剩余空间。 |
 | 只想回原厂 | 完成备份和 B → A 回退，确认原厂 A 正常后停止。此操作不会恢复出厂设置或重建原厂 B。 |
 | 设备不启动、槽位未知、检测失败 | 跳到[故障处理](#故障处理)，不要尝试写入。 |
 

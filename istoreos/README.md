@@ -1,6 +1,6 @@
-# SR7110 3B7 · iStoreOS 25.12 实验移植
+# SR7110 3B7 · iStoreOS 25.12 + ZX279133 NPU 移植
 
-本分支用于构建和验收。V1R5 仍是已经上机的基线。这里没有可直接刷写的整机包。不要把 `rootfs.bin`、裸 `Image`、模板 DTB 或普通 OpenWrt sysupgrade 文件交给原厂升级程序。
+本目录包含 iStoreOS 25.12 与 ZX279133 NPU 端口的完整构建、验证及 ROM 预集成脚本。V1R5 仍是当前已上机基线；本仓库不分发可直接刷写的整机包，切勿将裸 `rootfs.bin`、`Image`、模板 DTB 或普通 OpenWrt sysupgrade 文件交给原厂升级程序。
 
 ## 准备
 
@@ -27,15 +27,21 @@ make -j8 V=s
 bash "$PORT/istoreos/verify.sh"
 ```
 
-[准备脚本](prepare.sh) 只接受新的编译树。保留 iStoreOS 的 APK、LuCI、fw4、hostapd 和 PPP，移除与当前软件源存在循环依赖的非必需 WeeChat 前端。启用商店所需的 xz-utils，保留 MT7992 板级 EEPROM 检查。镜像模板使用 `mediatek,mtd-eeprom`，无法替代真实机器的校准数据。缺失校准时禁止回退到通用 EEPROM。
+[准备脚本](prepare.sh) 只接受干净的编译树与未打补丁的内核源码副本。保留 iStoreOS 的 APK、LuCI、fw4、hostapd 和 PPP，卸载 15 个当前软件源中未使用的残缺可选扩展包使 `make defconfig` 实现零警告；`mac80211` 与 `mt76` 补丁均以零 fuzz、零 offset 应用。预集成 `sr7110-nikki`（[Makefile](sr7110-nikki.mk) + [patch-nikki.py](patch-nikki.py)）：在只读 ROM 中内置 `sr7110-mihomo-squashfs`（Mihomo Meta 1.19.35 1 MiB XZ 压缩核心）、`nikki` 1.27.0、`luci-app-nikki`、`luci-i18n-nikki-zh-cn` 与 `yq`（不占用 `/overlay`；默认禁用；将 `cache.db` 与 `ui` 软链至 `/tmp/nikki-run` 并隔离 `-t` 校验至 `/var/run/nikki/test`，避免 30 MiB JFFS2 阻塞与锁超时）。镜像模板使用 `mediatek,mtd-eeprom`，正式机打包须替换为本机校准 EEPROM，缺失校准时禁止回退到通用 EEPROM。
 
-[板级文件](stage.sh) 使用白名单。默认 LAN 为 192.168.5.1，物理 LAN1 为 eth0，WAN 为 lan1。每次暂存生成随机无线密钥，首启用有线连接设置管理密码及无线密码。原机的上级 Wi-Fi 凭据、Nikki 订阅和软件包不会随源码迁移。固件、编译目录和日志按敏感数据保管。
+[板级文件](stage.sh) 使用白名单（含 `sr7110-switch-stock` 命令行及 LuCI 页面与 NAT/IPTV 工具）。默认 LAN 为 192.168.5.1，物理 LAN1 为 eth0，WAN 为 lan1。每次暂存生成随机无线密钥，首启用有线连接设置管理密码及无线密码。原机的上级 Wi-Fi 凭据、Nikki 订阅和软件包不会随源码迁移。固件、编译目录和日志按敏感数据保管。
 
 iStoreOS 的写入目录为 `/overlay/.isto`，V1R5 为 `/overlay/.owrt`，二者共用 30 MiB rootfs_data。切换系统后先核实可用空间。不要格式化共享分区。保留 B 分区布局校验、RAM 启动保护和通用升级拒绝逻辑。未验证恢复出厂设置、系统升级和商店内核模块兼容性。只安装与本次内核 ABI、签名和架构匹配的包。
 
-## 离线构建结果
+## 离线构建与双校验结果
 
-在上述固定版本上完成了一次完整编译。Linux 6.18.38 的 ARM64 Image 为 19,294,216 字节。最终内核包含 ZX279133 卸载初始化、流表和端口统计函数。解包检查通过，包含 iStore、Argon、MT7992 固件、PPPoE 和 nftables 卸载模块。11 项本地测试通过。设备树编译仍有时钟、复位、GPIO 等警告，实机启动和运行尚待验证。
+在上述固定版本上完成完整构建，全流程设备树编译 `0` 警告、补丁 `0` fuzz、`make defconfig` `0` 警告：
+
+- **ARM64 Kernel `Image`**：`19,294,216` 字节，包含 ZX279133 卸载初始化、流表和端口统计函数。
+- **离线 FIT（`offline.itb`）**：`5,697,704` 字节，距 `0x5fffdf` 上限余 `593,719` 字节；含持久化 B 槽设备树（`15,992` 字节）。
+- **RAM 校验 FIT（`ram-qualify.itb`）**：`5,697,964` 字节，距 `0x5fffdf` 上限余 `593,459` 字节，`ram_test: true` 校验通过。
+- **SquashFS RootFS**：`32,328,920` 字节，计入 `0x314` 预留头后距 `0x2440000` B 槽窗口余 `5,681,172` 字节；解包检查通过（含 iStore、Argon、MT7992 固件、PPPoE、nftables 卸载模块与预集成 ROM 版 Nikki）。
+- **本地回归与实机状态**：11 项单元测试与 8 类 `check_port.py` 静态检查全数通过；配合本机真实 `mt7992-eeprom.bin` 生成的 `SR71WEB1` B 槽单文件整机包已同时通过 Python `cli.py validate` 与原生 C U-Boot 校验器，实机上电启动与在线 NPU 包计数压测待切换刷写后执行。
 
 在编译树中运行以下命令，可将本次验证的组件导出到一个尚不存在的私有目录。目录包含无线密钥和本地微码，请勿上传。
 
@@ -43,8 +49,6 @@ iStoreOS 的写入目录为 `/overlay/.isto`，V1R5 为 `/overlay/.owrt`，二�
 COMPONENT_DIR="$HOME/sr7110-offline-only" bash "$PORT/istoreos/verify.sh"
 (cd "$HOME/sr7110-offline-only" && sha256sum -c SHA256SUMS)
 ```
-
-离线 FIT 包含内核及持久化 B 槽设备树，未包含 RAM 测试所需的 initramfs。本次 FIT 为 5,697,704 字节，距 `0x5fffdf` 限制还有 593,719 字节。已验证解压后内核一致、设备树格式、加载地址和内存范围。SquashFS 为 13,791,200 字节，计入预留头后也在 B 槽窗口内。每次生成的密钥和构建内容可能不同，请使用当次导出的校验表。组件没有原厂外层封装，不能直接刷入。
 
 ## NPU 验收
 

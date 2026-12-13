@@ -4,17 +4,17 @@
 	compatible = "zte,zx279133-sr7110", "zte,zx279133-sr7115", "zte,zx279133-sr1010", "zte,zx279133";
 	#address-cells = <0x02>;
 	#size-cells = <0x02>;
-	interrupt-parent = <0x01>;
+	interrupt-parent = <&gic>;
 	model = "ZTE SR7110";
 
-	oscillator-25m {
+	osc25m: oscillator-25m {
 		compatible = "fixed-clock";
 		#clock-cells = <0x00>;
 		clock-frequency = <0x17d7840>;
 		phandle = <0x05>;
 	};
 
-	clock-pll-lsp-2000m {
+	pll_lsp: clock-pll-lsp-2000m {
 		compatible = "fixed-clock";
 		#clock-cells = <0x00>;
 		clock-frequency = <0x77359400>;
@@ -22,7 +22,7 @@
 		phandle = <0x06>;
 	};
 
-	clock-pll-1376m256 {
+	pll_1376m: clock-pll-1376m256 {
 		compatible = "fixed-clock";
 		#clock-cells = <0x00>;
 		clock-frequency = <0x52080000>;
@@ -30,7 +30,7 @@
 		phandle = <0x07>;
 	};
 
-	clock-pll-fpp-2500m {
+	pll_fpp: clock-pll-fpp-2500m {
 		compatible = "fixed-clock";
 		#clock-cells = <0x00>;
 		clock-frequency = <0x9502f900>;
@@ -38,7 +38,7 @@
 		phandle = <0x08>;
 	};
 
-	opp-table-cpu {
+	opp_cpu: opp-table-cpu {
 		compatible = "operating-points-v2";
 		opp-shared;
 		phandle = <0x04>;
@@ -68,6 +68,19 @@
 		};
 	};
 
+	reg_cpu: regulator-cpu {
+		compatible = "pwm-regulator";
+		regulator-name = "vcc0v8_a53";
+		regulator-min-microvolt = <0xc3500>;
+		regulator-max-microvolt = <0xd7168>;
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-settling-time-us = <0x136>;
+		pwms = <&pwm 0x01 0x640 0x00>;
+		voltage-table = <0xc3500 0x64 0xc5828 0x5a 0xc7768 0x50 0xc96a8 0x46 0xcb5e8 0x3c 0xcd910 0x32 0xcf850 0x28 0xd1790 0x1e 0xd32e8 0x14 0xd5228 0x0a 0xd7168 0x00>;
+		phandle = <0x03>;
+	};
+
 	cpus {
 		#address-cells = <0x02>;
 		#size-cells = <0x00>;
@@ -76,9 +89,9 @@
 			compatible = "arm,cortex-a53";
 			device_type = "cpu";
 			reg = <0x00 0x00>;
-			clocks = <0x02 0x10>;
-			cpu-supply = <0x03>;
-			operating-points-v2 = <0x04>;
+			clocks = <&topcrm 0x10>;
+			cpu-supply = <&reg_cpu>;
+			operating-points-v2 = <&opp_cpu>;
 			enable-method = "psci";
 		};
 
@@ -86,9 +99,9 @@
 			compatible = "arm,cortex-a53";
 			device_type = "cpu";
 			reg = <0x00 0x01>;
-			clocks = <0x02 0x10>;
-			cpu-supply = <0x03>;
-			operating-points-v2 = <0x04>;
+			clocks = <&topcrm 0x10>;
+			cpu-supply = <&reg_cpu>;
+			operating-points-v2 = <&opp_cpu>;
 			enable-method = "psci";
 		};
 	};
@@ -98,7 +111,7 @@
 		method = "smc";
 	};
 
-	interrupt-controller@500000 {
+	gic: interrupt-controller@500000 {
 		compatible = "arm,gic-v3";
 		#address-cells = <0x02>;
 		#size-cells = <0x02>;
@@ -120,29 +133,29 @@
 		#size-cells = <0x02>;
 		ranges;
 
-		clock-controller@10e10000 {
+		topcrm: clock-controller@10e10000 {
 			compatible = "zte,zx279133-topcrm", "syscon";
 			reg = <0x00 0x10e10000 0x00 0x60 0x00 0x10e10080 0x00 0x10>;
 			reg-names = "topcrm", "cpu-pll";
-			clocks = <0x05 0x06 0x07 0x08>;
+			clocks = <&osc25m>, <&pll_lsp>, <&pll_1376m>, <&pll_fpp>;
 			clock-names = "osc25m", "pll-lsp", "pll-1376m", "pll-fpp";
 			#clock-cells = <0x01>;
 			phandle = <0x02>;
 		};
 
-		syscon@10e00000 {
+		pcie_sys: syscon@10e00000 {
 			compatible = "zte,zx279133-pcie-sys", "syscon";
 			reg = <0x00 0x10e00000 0x00 0x100>;
 			phandle = <0x1200>;
 		};
 
-		syscon@10e00078 {
+		idm_cci: syscon@10e00078 {
 			compatible = "zte,zx279133-idm-cci", "syscon";
 			reg = <0x00 0x10e00078 0x00 0x08>;
 			phandle = <0x18>;
 		};
 
-		reset-controller@10e10060 {
+		pcie_rst: reset-controller@10e10060 {
 			compatible = "zte,zx296718-reset";
 			reg = <0x00 0x10e10060 0x00 0x04>;
 			#reset-cells = <0x01>;
@@ -150,23 +163,23 @@
 			status = "okay";
 		};
 
-		reset-controller@10e10070 {
+		serdes_rst: reset-controller@10e10070 {
 			compatible = "zte,zx296718-reset";
 			reg = <0x00 0x10e10070 0x00 0x08>;
 			#reset-cells = <0x01>;
 			phandle = <0x12>;
 		};
 
-		syscon@10e10208 {
+		wdt_reset: syscon@10e10208 {
 			compatible = "zte,zx279133-wdt-reset", "syscon";
 			reg = <0x00 0x10e10208 0x00 0x04>;
 			phandle = <0x11>;
 		};
 
-		clock-controller@10d00000 {
+		lsp_clk: clock-controller@10d00000 {
 			compatible = "zte,zx279133-lsp-clk", "syscon";
 			reg = <0x00 0x10d00000 0x00 0x100>;
-			clocks = <0x02 0x02 0x02 0x01 0x02 0x00 0x02 0x06>;
+			clocks = <&topcrm 0x02>, <&topcrm 0x01>, <&topcrm 0x00>, <&topcrm 0x06>;
 			clock-names = "pclk", "wclk25", "wclk100", "spifc_wclk";
 			#clock-cells = <0x01>;
 			#reset-cells = <0x01>;
@@ -178,77 +191,77 @@
 			arm,primecell-periphid = <0x1feffe>;
 			reg = <0x00 0x10d0d000 0x00 0x1000>;
 			interrupts = <0x00 0x1f 0x04>;
-			clocks = <0x09 0x01 0x09 0x00>;
+			clocks = <&lsp_clk 0x01>, <&lsp_clk 0x00>;
 			clock-names = "uartclk", "apb_pclk";
-			resets = <0x09 0x00>;
-			assigned-clocks = <0x09 0x01>;
-			assigned-clock-parents = <0x02 0x01>;
+			resets = <&lsp_clk 0x00>;
+			assigned-clocks = <&lsp_clk 0x01>;
+			assigned-clock-parents = <&topcrm 0x01>;
 			assigned-clock-rates = <0x17d7840>;
 			status = "okay";
 		};
 
-		temperature-sensor@10e70000 {
+		pvt_sensor: temperature-sensor@10e70000 {
 			compatible = "zte,zx279133-pvt";
 			reg = <0x00 0x10e70000 0x00 0x10000>;
-			clocks = <0x02 0x0a 0x02 0x05>;
+			clocks = <&topcrm 0x0a>, <&topcrm 0x05>;
 			clock-names = "pclk", "wclk";
-			nvmem-cells = <0x0a>;
+			nvmem-cells = <&efuse_ttrim>;
 			nvmem-cell-names = "ttrim";
 			#thermal-sensor-cells = <0x00>;
 			status = "okay";
 			phandle = <0x22>;
 		};
 
-		pinctrl@10e20000 {
+		pinctrl: pinctrl@10e20000 {
 			compatible = "zte,zx279133-pinctrl";
 			reg = <0x00 0x10e20000 0x00 0x1000>;
 			phandle = <0x0b>;
 
-			spifc-pins {
+			spifc_pins: spifc-pins {
 				function = "spifc";
 				pins = "p3-9", "p3-10", "p3-11", "p3-12", "p4-0", "p4-1";
 				phandle = <0x0c>;
 			};
 
-			pwm-pins {
+			pwm_pins: pwm-pins {
 				function = "pwm";
 				pins = "p0-8", "p0-9", "p0-12", "p0-13";
 				phandle = <0x0f>;
 			};
 
-			sr7110-pcie0-pins {
+			pcie0_pins: sr7110-pcie0-pins {
 				phandle = <0x1203>;
 				function = "pcie0";
 				pins = "p4-2", "p4-3";
 			};
 
-			sr7110-pcie1-pins {
+			pcie1_pins: sr7110-pcie1-pins {
 				phandle = <0x1204>;
 				function = "pcie1";
 				pins = "p4-4", "p4-5";
 			};
 		};
 
-		gpio@10d10000 {
+		gpio0: gpio@10d10000 {
 			compatible = "zte,zx279133-gpio";
 			reg = <0x00 0x10d10000 0x00 0x40>;
 			interrupts = <0x00 0x22 0x04>;
 			gpio-controller;
 			#gpio-cells = <0x02>;
-			gpio-ranges = <0x0b 0x00 0x0e 0x01 0x0b 0x01 0x00 0x0e 0x0b 0x0f 0x0f 0x01>;
+			gpio-ranges = <&pinctrl 0x00 0x0e 0x01>, <&pinctrl 0x01 0x00 0x0e>, <&pinctrl 0x0f 0x0f 0x01>;
 			ngpios = <0x10>;
 			interrupt-controller;
 			#interrupt-cells = <0x02>;
 			phandle = <0x0e>;
 		};
 
-		gpio@10d10040 {
+		gpio1: gpio@10d10040 {
 			compatible = "zte,zx279133-gpio";
 			reg = <0x00 0x10d10040 0x00 0x40>;
 			interrupts = <0x00 0x23 0x04>;
 			gpio-controller;
 			#gpio-cells = <0x02>;
-			gpio-ranges = <0x0b 0x00 0x10 0x09 0x0b 0x09 0x42 0x04 0x0b 0x0d 0x19 0x03>;
+			gpio-ranges = <&pinctrl 0x00 0x10 0x09>, <&pinctrl 0x09 0x42 0x04>, <&pinctrl 0x0d 0x19 0x03>;
 			ngpios = <0x10>;
 			interrupt-controller;
 			#interrupt-cells = <0x02>;
@@ -263,13 +276,13 @@
 			};
 		};
 
-		gpio@10d10080 {
+		gpio2: gpio@10d10080 {
 			compatible = "zte,zx279133-gpio";
 			reg = <0x00 0x10d10080 0x00 0x40>;
 			interrupts = <0x00 0x24 0x04>;
 			gpio-controller;
 			#gpio-cells = <0x02>;
-			gpio-ranges = <0x0b 0x00 0x1c 0x10>;
+			gpio-ranges = <&pinctrl 0x00 0x1c 0x10>;
 			ngpios = <0x10>;
 			interrupt-controller;
 			#interrupt-cells = <0x02>;
@@ -282,19 +295,19 @@
 			interrupts = <0x00 0x25 0x04>;
 			gpio-controller;
 			#gpio-cells = <0x02>;
-			gpio-ranges = <0x0b 0x00 0x2c 0x10>;
+			gpio-ranges = <&pinctrl 0x00 0x2c 0x10>;
 			ngpios = <0x10>;
 			interrupt-controller;
 			#interrupt-cells = <0x02>;
 		};
 
-		gpio@10d10100 {
+		gpio4: gpio@10d10100 {
 			compatible = "zte,zx279133-gpio";
 			reg = <0x00 0x10d10100 0x00 0x40>;
 			interrupts = <0x00 0x26 0x04>;
 			gpio-controller;
 			#gpio-cells = <0x02>;
-			gpio-ranges = <0x0b 0x00 0x3c 0x06>;
+			gpio-ranges = <&pinctrl 0x00 0x3c 0x06>;
 			ngpios = <0x06>;
 			interrupt-controller;
 			#interrupt-cells = <0x02>;
@@ -305,13 +318,13 @@
 			compatible = "zte,zx279133-sfc";
 			reg = <0x00 0x10d0f000 0x00 0x1000>;
 			interrupts = <0x00 0x21 0x04>;
-			clocks = <0x09 0x02 0x09 0x03>;
+			clocks = <&lsp_clk 0x02>, <&lsp_clk 0x03>;
 			clock-names = "pclk", "wclk";
-			resets = <0x09 0x01>;
-			zte,spi-chipselect = <0x09 0x2c 0x20000000>;
+			resets = <&lsp_clk 0x01>;
+			zte,spi-chipselect = <&lsp_clk 0x2c 0x20000000>;
 			spi-max-frequency = <0x2faf080>;
 			pinctrl-names = "default";
-			pinctrl-0 = <0x0c>;
+			pinctrl-0 = <&spifc_pins>;
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
 			status = "okay";
@@ -342,7 +355,7 @@
 						nvmem-layout {
 							compatible = "zte,sr1010-tags";
 
-							mac-address {
+							nvmem_mac: mac-address {
 								phandle = <0x19>;
 							};
 
@@ -351,7 +364,7 @@
 						};
 					};
 
-					partition@200000 {
+					mtd_wifi: partition@200000 {
 						label = "wifi";
 						reg = <0x200000 0x200000>;
 						read-only;
@@ -396,28 +409,28 @@
 			};
 		};
 
-		clock-controller@14f00000 {
+		lsp1_clk: clock-controller@14f00000 {
 			compatible = "zte,zx279133-lsp1-clk";
 			reg = <0x00 0x14f00000 0x00 0x100>;
-			clocks = <0x02 0x04 0x02 0x03 0x02 0x0b 0x02 0x11>;
+			clocks = <&topcrm 0x04>, <&topcrm 0x03>, <&topcrm 0x0b>, <&topcrm 0x11>;
 			clock-names = "pclk", "wclk32k", "wclk25m", "wclk100m";
 			#clock-cells = <0x01>;
 			#reset-cells = <0x01>;
 			phandle = <0x0d>;
 		};
 
-		mdio@14f01000 {
+		mdio0: mdio@14f01000 {
 			compatible = "zte,zx279133-mdio";
 			reg = <0x00 0x14f01000 0x00 0x1000>;
-			clocks = <0x0d 0x08 0x0d 0x09>;
+			clocks = <&lsp1_clk 0x08>, <&lsp1_clk 0x09>;
 			clock-names = "pclk", "wclk";
-			resets = <0x0d 0x00>;
+			resets = <&lsp1_clk 0x00>;
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
 			status = "okay";
 			phandle = <0x1e>;
 
-			ethernet-phy@1 {
+			ext_phy_lan1: ethernet-phy@1 {
 				zte,zx279133-external-phy-oem-serdes;
 				status = "okay";
 				phandle = <0x1208>;
@@ -426,13 +439,13 @@
 				compatible = "ethernet-phy-id001c.c849";
 			};
 
-			ethernet-phy@b {
+			gephy_b: ethernet-phy@b {
 				reg = <0x0b>;
 				phandle = <0x111>;
 				max-speed = <0x3e8>;
 			};
 
-			ethernet-phy@c {
+			gephy_c: ethernet-phy@c {
 				reg = <0x0c>;
 				phandle = <0x60>;
 				max-speed = <0x3e8>;
@@ -442,14 +455,14 @@
 		mdio@14f02000 {
 			compatible = "zte,zx279133-mdio";
 			reg = <0x00 0x14f02000 0x00 0x1000>;
-			clocks = <0x0d 0x0a 0x0d 0x0b>;
+			clocks = <&lsp1_clk 0x0a>, <&lsp1_clk 0x0b>;
 			clock-names = "pclk", "wclk";
-			resets = <0x0d 0x01>;
+			resets = <&lsp1_clk 0x01>;
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
 			status = "okay";
 
-			ethernet-phy@1 {
+			ext_phy_eth0: ethernet-phy@1 {
 				zte,zx279133-rtl8221b-oem-serdes;
 				compatible = "ethernet-phy-id001c.c849";
 				reg = <0x01>;
@@ -460,35 +473,22 @@
 			};
 		};
 
-		pwm@14f10000 {
+		pwm: pwm@14f10000 {
 			compatible = "zte,zx279133-pwm";
 			reg = <0x00 0x14f10000 0x00 0x1000>;
-			clocks = <0x0d 0x06 0x0d 0x07>;
+			clocks = <&lsp1_clk 0x06>, <&lsp1_clk 0x07>;
 			clock-names = "pclk", "wclk";
 			pinctrl-names = "default";
-			pinctrl-0 = <0x0f>;
+			pinctrl-0 = <&pwm_pins>;
 			#pwm-cells = <0x03>;
 			status = "okay";
 			phandle = <0x10>;
 		};
 
-		regulator-cpu {
-			compatible = "pwm-regulator";
-			regulator-name = "vcc0v8_a53";
-			regulator-min-microvolt = <0xc3500>;
-			regulator-max-microvolt = <0xd7168>;
-			regulator-boot-on;
-			regulator-always-on;
-			regulator-settling-time-us = <0x136>;
-			pwms = <0x10 0x01 0x640 0x00>;
-			voltage-table = <0xc3500 0x64 0xc5828 0x5a 0xc7768 0x50 0xc96a8 0x46 0xcb5e8 0x3c 0xcd910 0x32 0xcf850 0x28 0xd1790 0x1e 0xd32e8 0x14 0xd5228 0x0a 0xd7168 0x00>;
-			phandle = <0x03>;
-		};
-
 		efuse@14f11000 {
 			compatible = "zte,zx279133-efuse";
 			reg = <0x00 0x14f11000 0x00 0x1000>;
-			clocks = <0x0d 0x04 0x0d 0x05>;
+			clocks = <&lsp1_clk 0x04>, <&lsp1_clk 0x05>;
 			clock-names = "pclk", "wclk";
 			read-only;
 			status = "okay";
@@ -498,7 +498,7 @@
 				#address-cells = <0x01>;
 				#size-cells = <0x01>;
 
-				calibration@44 {
+				efuse_ttrim: calibration@44 {
 					reg = <0x44 0x04>;
 					bits = <0x0a 0x05>;
 					phandle = <0x0a>;
@@ -509,9 +509,9 @@
 		watchdog@14f09000 {
 			compatible = "zte,zx279133-watchdog";
 			reg = <0x00 0x14f09000 0x00 0x1000>;
-			clocks = <0x0d 0x00 0x0d 0x01>;
+			clocks = <&lsp1_clk 0x00>, <&lsp1_clk 0x01>;
 			clock-names = "pclk", "wdtclk";
-			zte,reset-controller = <0x11>;
+			zte,reset-controller = <&wdt_reset>;
 			zte,reset-offset = <0x00>;
 			zte,reset-mask = <0x10>;
 			zte,restart-watchdog;
@@ -522,41 +522,41 @@
 		watchdog@14f0a000 {
 			compatible = "zte,zx279133-watchdog";
 			reg = <0x00 0x14f0a000 0x00 0x1000>;
-			clocks = <0x0d 0x02 0x0d 0x03>;
+			clocks = <&lsp1_clk 0x02>, <&lsp1_clk 0x03>;
 			clock-names = "pclk", "wdtclk";
-			zte,reset-controller = <0x11>;
+			zte,reset-controller = <&wdt_reset>;
 			zte,reset-offset = <0x00>;
 			zte,reset-mask = <0x20>;
 			timeout-sec = <0x0a>;
 			status = "disabled";
 		};
 
-		phy@16000000 {
+		pon_serdes: phy@16000000 {
 			compatible = "zte,zx279133-pon-serdes";
 			reg = <0x00 0x16000000 0x00 0x10000 0x00 0x16010000 0x00 0x10000 0x00 0x10e100c0 0x00 0x08>;
 			reg-names = "serdes", "pll", "topcrm-mode";
-			clocks = <0x02 0x15>;
+			clocks = <&topcrm 0x15>;
 			clock-names = "pclk";
-			resets = <0x12 0x00 0x12 0x01>;
+			resets = <&serdes_rst 0x00>, <&serdes_rst 0x01>;
 			reset-names = "serdes", "apb";
-			zte,topcrm = <0x02>;
+			zte,topcrm = <&topcrm>;
 			#phy-cells = <0x00>;
 			status = "okay";
 			phandle = <0x15>;
 		};
 
-		syscon@17000080 {
+		pon_route: syscon@17000080 {
 			compatible = "zte,zx279133-pon-route", "syscon";
 			reg = <0x00 0x17000080 0x00 0x04>;
 			phandle = <0x17>;
 		};
 
-		phy@16100000 {
+		uni_serdes: phy@16100000 {
 			compatible = "zte,zx279133-uni-serdes";
 			reg = <0x00 0x16100000 0x00 0x100000>;
-			clocks = <0x02 0x12 0x02 0x1b>;
+			clocks = <&topcrm 0x12>, <&topcrm 0x1b>;
 			clock-names = "pclk", "ref50m";
-			resets = <0x12 0x04 0x12 0x05>;
+			resets = <&serdes_rst 0x04>, <&serdes_rst 0x05>;
 			reset-names = "rx", "tx";
 			#phy-cells = <0x00>;
 			status = "okay";
@@ -573,35 +573,35 @@
 			reg-names = "nppt", "pps";
 			interrupts = <0x00 0x05 0x04 0x00 0x01 0x04 0x00 0x02 0x04 0x00 0x03 0x04 0x00 0x04 0x04>;
 			interrupt-names = "nppt", "rx", "idm", "buffer-release", "local-test";
-			clocks = <0x02 0x16 0x02 0x17 0x02 0x18 0x02 0x19 0x02 0x14 0x02 0x1a>;
+			clocks = <&topcrm 0x16>, <&topcrm 0x17>, <&topcrm 0x18>, <&topcrm 0x19>, <&topcrm 0x14>, <&topcrm 0x1a>;
 			clock-names = "idm-aclk", "tm-aclk", "pclk", "smac-wclk", "woe1-wclk", "mac-wclk";
-			assigned-clocks = <0x02 0x13>;
+			assigned-clocks = <&topcrm 0x13>;
 			assigned-clock-rates = <0x18d5d42a>;
-			pcs-handle = <0x13>;
-			zte,lan-pcs-handle = <0x14>;
-			phys = <0x15 0x16>;
+			pcs-handle = <&xpcs_wan>;
+			zte,lan-pcs-handle = <&xpcs_lan>;
+			phys = <&pon_serdes>, <&uni_serdes>;
 			phy-names = "serdes", "lan-serdes";
-			zte,pon-route = <0x17>;
-			zte,idm-cci = <0x18>;
+			zte,pon-route = <&pon_route>;
+			zte,idm-cci = <&idm_cci>;
 			phy-mode = "2500base-x";
 			status = "okay";
-			nvmem-cells = <0x19>;
+			nvmem-cells = <&nvmem_mac>;
 			nvmem-cell-names = "mac-address";
-			memory-region = <0x1a 0x1b 0x1c>;
+			memory-region = <&bmu_mem>, <&se_hash_mem>, <&idm_mem>;
 			memory-region-names = "bmu", "se-hash", "idm";
-			phy-handle = <0x1d>;
-			zte,native-mdio-handle = <0x1e>;
+			phy-handle = <&ext_phy_eth0>;
+			zte,native-mdio-handle = <&mdio0>;
 
 			ethernet-lan-xmac0 {
 				label = "lan1";
 				status = "okay";
-				pcs-handle = <0x14>;
+				pcs-handle = <&xpcs_lan>;
 				phy-names = "serdes";
-				phys = <0x16>;
+				phys = <&uni_serdes>;
 				zte,rx-spa = <0x05>;
 				zte,ppu-port = <0x05>;
 				zte,xmac-index = <0x00>;
-				phy-handle = <0x1208>;
+				phy-handle = <&ext_phy_lan1>;
 				phy-mode = "2500base-x";
 				compatible = "zte,zx279133-lan-conduit";
 			};
@@ -609,7 +609,7 @@
 			ethernet-lan-cpu {
 				label = "lan-cpu0";
 				phy-mode = "internal";
-				phy-handle = <0x60>;
+				phy-handle = <&gephy_c>;
 				compatible = "zte,zx279133-lan-conduit";
 				zte,smac-index = <0x02>;
 				zte,ppu-port = <0x03>;
@@ -620,7 +620,7 @@
 				label = "lan-cpu2";
 				compatible = "zte,zx279133-lan-conduit";
 				phy-mode = "internal";
-				phy-handle = <0x111>;
+				phy-handle = <&gephy_b>;
 				zte,smac-index = <0x01>;
 				zte,ppu-port = <0x02>;
 				zte,rx-spa = <0x02>;
@@ -628,35 +628,35 @@
 
 			gephy {
 				compatible = "zte,zx279133-gephy-apb";
-				zte,mdio-handle = <0x1e>;
+				zte,mdio-handle = <&mdio0>;
 				zte,phy-addresses = <0x0b 0x0c>;
 				status = "disabled";
 			};
 		};
 
-		ethernet-pcs@1a000000 {
+		xpcs_lan: ethernet-pcs@1a000000 {
 			compatible = "snps,dw-xpcs";
 			reg = <0x00 0x1a000000 0x00 0x800000>;
 			reg-names = "direct";
 			reg-io-width = <0x04>;
-			clocks = <0x02 0x12>;
+			clocks = <&topcrm 0x12>;
 			clock-names = "csr";
 			status = "okay";
 			phandle = <0x14>;
 		};
 
-		ethernet-pcs@1b000000 {
+		xpcs_wan: ethernet-pcs@1b000000 {
 			compatible = "snps,dw-xpcs";
 			reg = <0x00 0x1b000000 0x00 0x800000>;
 			reg-names = "direct";
 			reg-io-width = <0x04>;
-			clocks = <0x02 0x15>;
+			clocks = <&topcrm 0x15>;
 			clock-names = "csr";
 			status = "okay";
 			phandle = <0x13>;
 		};
 
-		pcie@15200000 {
+		pcie0: pcie@15200000 {
 			phandle = <0x1206>;
 			compatible = "zte,zx279133-pcie";
 			device_type = "pci";
@@ -672,14 +672,14 @@
 			ranges = <0x2000000 0x00 0x20000000 0x00 0x20000000 0x00 0xf000000>;
 			dma-ranges = <0x42000000 0x00 0x80000000 0x00 0x80000000 0x00 0x40000000>;
 			dma-coherent;
-			clocks = <0x02 0x1c 0x02 0x1d>;
+			clocks = <&topcrm 0x1c>, <&topcrm 0x1d>;
 			clock-names = "pclk", "cci";
-			resets = <0x1205 0x06>;
+			resets = <&pcie_rst 0x06>;
 			reset-names = "core";
-			zte,syscon = <0x1200>;
+			zte,syscon = <&pcie_sys>;
 			pinctrl-names = "default";
-			pinctrl-0 = <0x1203 0x1204>;
-			vendor-power-gpios = <0x20 0x02 0x00 0x1f 0x05 0x00 0x0e 0x07 0x00 0x0e 0x08 0x00 0x1f 0x06 0x00>;
+			pinctrl-0 = <&pcie0_pins>, <&pcie1_pins>;
+			vendor-power-gpios = <&gpio1 0x02 0x00>, <&gpio2 0x05 0x00>, <&gpio0 0x07 0x00>, <&gpio0 0x08 0x00>, <&gpio2 0x06 0x00>;
 			interrupt-map-mask = <0x00 0x00 0x00 0x07>;
 			interrupt-map = <0x00 0x00 0x00 0x01 0x01 0x00 0x00 0x00 0x71 0x04 0x00 0x00 0x00 0x02 0x01 0x00 0x00 0x00 0x70 0x04 0x00 0x00 0x00 0x03 0x01 0x00 0x00 0x00 0x6f 0x04 0x00 0x00 0x00 0x04 0x01 0x00 0x00 0x00 0x6e 0x04>;
 			status = "okay";
@@ -694,7 +694,7 @@
 				wifi@0,0 {
 					compatible = "pci14c3,7992";
 					reg = <0x00 0x00 0x00 0x00 0x00>;
-					mediatek,mtd-eeprom = <0x1209 0x00>;
+					mediatek,mtd-eeprom = <&mtd_wifi 0x00>;
 					status = "okay";
 				};
 			};
@@ -725,19 +725,19 @@
 		#size-cells = <0x02>;
 		ranges;
 
-		buffer@9e100000 {
+		se_hash_mem: buffer@9e100000 {
 			reg = <0x00 0x9e100000 0x00 0x1000000>;
 			no-map;
 			phandle = <0x1b>;
 		};
 
-		buffer@9d700000 {
+		idm_mem: buffer@9d700000 {
 			reg = <0x00 0x9d700000 0x00 0xa00000>;
 			no-map;
 			phandle = <0x1c>;
 		};
 
-		buffer@9f100000 {
+		bmu_mem: buffer@9f100000 {
 			reg = <0x00 0x9f100000 0x00 0xf00000>;
 			no-map;
 			phandle = <0x1a>;
@@ -750,7 +750,7 @@
 
 		button-reset {
 			debounce-interval = <0x32>;
-			gpios = <0x0e 0x00 0x01>;
+			gpios = <&gpio0 0x00 0x01>;
 			label = "reset";
 			linux,code = <0x198>;
 		};
@@ -763,7 +763,7 @@
 			color = <0x00>;
 			default-state = "keep";
 			function = "status";
-			gpios = <0x20 0x01 0x01>;
+			gpios = <&gpio1 0x01 0x01>;
 			label = "sr7110:white";
 			retain-state-shutdown;
 		};
@@ -772,7 +772,7 @@
 			default-state = "off";
 			function = "lan";
 			function-enumerator = <0x01>;
-			gpios = <0x0e 0x02 0x01>;
+			gpios = <&gpio0 0x02 0x01>;
 			label = "sr7110:lan1";
 			linux,default-trigger = "netdev";
 		};
@@ -781,7 +781,7 @@
 			default-state = "off";
 			function = "lan";
 			function-enumerator = <0x02>;
-			gpios = <0x0e 0x0d 0x01>;
+			gpios = <&gpio0 0x0d 0x01>;
 			label = "sr7110:lan2";
 			linux,default-trigger = "netdev";
 		};
@@ -790,7 +790,7 @@
 			default-state = "off";
 			function = "lan";
 			function-enumerator = <0x03>;
-			gpios = <0x21 0x04 0x01>;
+			gpios = <&gpio4 0x04 0x01>;
 			label = "sr7110:lan3";
 			linux,default-trigger = "netdev";
 		};
@@ -799,7 +799,7 @@
 	thermal-zones {
 
 		soc-thermal {
-			thermal-sensors = <0x22>;
+			thermal-sensors = <&pvt_sensor>;
 		};
 	};
 };
