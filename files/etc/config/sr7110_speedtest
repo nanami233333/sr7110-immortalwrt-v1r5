@@ -1,5 +1,5 @@
 config homebox 'homebox'
-	option enabled '1'
+	option enabled '0'
 	option port '3300'
 
 config iperf3 'iperf3'

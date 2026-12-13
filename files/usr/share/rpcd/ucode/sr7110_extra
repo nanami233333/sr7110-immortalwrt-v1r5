@@ -157,8 +157,14 @@ const methods = {
 				return { ok: false, error: '端口必须为 1..65535' };
 			let en = req.args.enabled ? '1' : '0';
 			if (en == '1' && system('test -x /usr/bin/homebox') !== 0)
-				return { ok: false, error: '未安装 Homebox' };
-			if (system(`uci set sr7110_speedtest.homebox.enabled='${en}' && uci set sr7110_speedtest.homebox.port='${port}' && uci commit sr7110_speedtest`) !== 0 ||
+				return { ok: false, error: '未安装 Homebox (/usr/bin/homebox)' };
+			if (system('test -f /etc/config/sr7110_speedtest || touch /etc/config/sr7110_speedtest') !== 0)
+				return { ok: false, error: '无法初始化 Homebox 配置文件' };
+			let u = cursor();
+			if (!u.set('sr7110_speedtest', 'homebox', 'homebox') ||
+			    !u.set('sr7110_speedtest', 'homebox', 'enabled', en) ||
+			    !u.set('sr7110_speedtest', 'homebox', 'port', port) ||
+			    !u.commit('sr7110_speedtest') ||
 			    !setProxy('homebox', req.args.enabled))
 				return { ok: false, error: 'Homebox 配置或服务操作失败' };
 			return { ok: true };
@@ -168,16 +174,24 @@ const methods = {
 	set_iperf3: {
 		args: { enabled: true },
 		call: function(req) {
-			if (req.args.enabled)
-				system(`killall iperf3 2>/dev/null; iperf3 -s -D`);
-			else
-				system(`killall iperf3 2>/dev/null || true`);
+			if (req.args.enabled) {
+				if (system('command -v iperf3 >/dev/null 2>&1') !== 0)
+					return { ok: false, error: '未安装 iperf3' };
+				if (system('killall iperf3 2>/dev/null; iperf3 -s -D') !== 0)
+					return { ok: false, error: 'iperf3 服务端启动失败' };
+			} else {
+				system('killall iperf3 2>/dev/null || true');
+			}
 			return { ok: true };
 		}
 	},
 
 	run_wan_speedtest: {
 		call: function() {
+			if (system('test -x /usr/bin/taier-speedtest') !== 0)
+				return { ok: false, error: '未安装全球网测组件 (/usr/bin/taier-speedtest)' };
+			if (sh_out("pidof taier-speedtest >/dev/null && echo 1 || echo 0") == '1')
+				return { ok: true };
 			system(`(echo "正在连接中国信通院·全球网测调度节点，自动匹配本省同运营商最近服务器..." > /tmp/sr7110_wan_speedtest.log; /usr/bin/taier-speedtest -t 8 -d 6 >> /tmp/sr7110_wan_speedtest.log 2>&1; echo "=== 测速完成 ===" >> /tmp/sr7110_wan_speedtest.log) &`);
 			return { ok: true };
 		}

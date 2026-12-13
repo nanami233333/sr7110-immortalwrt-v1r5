@@ -13,9 +13,9 @@ sh "$repo/scripts/apply_overlay.sh" "$work/all"
  cp -a --parents \
     etc/board.json etc/board.d/99-z-sr7110-physical-ports etc/fstools-shared-overlay \
     etc/sysctl.d/99-sr7110-opt.conf etc/uci-defaults/98-sr7110-v1r5-ports \
-    etc/config/{network,wireless,firewall,turboacc,system} \
+    etc/config/{network,wireless,firewall,turboacc,system,sr7110_speedtest} \
     etc/hotplug.d/iface/*sr7110-{wan-subnet-guard,pppoe-rps,offload} \
-    etc/init.d/{sr7110-*,turboacc} etc/modules.d/50-sr7110-radio \
+    etc/init.d/{sr7110-*,turboacc,homebox} etc/modules.d/50-sr7110-radio \
     etc/rc.d/S99sr7110-* lib/preinit/{80_mount_root,90-sr7110-qualified-wifi} \
     sbin/tempinfo usr/libexec/zx279133-wan-ports \
     usr/sbin/sr7110-{status-led,wifi-watchdog,switch-stock,fullcone-apply} \
@@ -25,7 +25,7 @@ sh "$repo/scripts/apply_overlay.sh" "$work/all"
     usr/share/rpcd/ucode/sr7110_{hw,system,extra} \
     www/luci-static/resources/view/status/include/15_sr7110_hw.js \
     www/luci-static/resources/view/system/switch-stock.js \
-    www/luci-static/resources/view/network/sr7110-nat-iptv.js \
+    www/luci-static/resources/view/network/sr7110-{nat-iptv,speedtest}.js \
     "$work/out/"
 )
 # Keep iStoreOS cleanup, but finalize only a validated persistent B boot.

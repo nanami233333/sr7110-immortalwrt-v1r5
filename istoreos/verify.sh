@@ -32,17 +32,20 @@ bytes=$(stat -c %s "$root")
 set -- bin/targets/zte/zx279133/*.manifest
 [[ $# == 1 && -s $1 ]]
 manifest=$1
-for pkg in istoreos-files luci-theme-argon luci-app-store luci-compat kmod-mt7996e kmod-mt7992-23-firmware iwinfo wpad-openssl firewall4 kmod-nft-offload ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do
+for pkg in istoreos-files luci-theme-argon luci-app-store luci-compat kmod-mt7996e kmod-mt7992-23-firmware iwinfo iperf3 wpad-openssl firewall4 kmod-nft-offload ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do
     grep -F "$pkg - " "$1" | grep "^$pkg "
 done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 staging_dir/host/bin/unsquashfs4 -quiet -d "$work/fs" "$root" etc lib sbin usr www
 fs=$work/fs
-for file in etc/init.d/istore etc/config/istore etc/config/turboacc usr/lib/lua/luci/model/cbi/turboacc.lua \
+for file in etc/init.d/istore etc/config/istore etc/config/turboacc etc/config/sr7110_speedtest etc/init.d/homebox \
+    usr/lib/lua/luci/model/cbi/turboacc.lua \
     usr/share/luci/menu.d/luci-app-sr7110-offload.json usr/share/rpcd/acl.d/sr7110-offload.json \
     usr/bin/mihomo usr/lib/sr7110-mihomo/core.sqfs etc/init.d/nikki etc/config/nikki \
-    www/luci-static/resources/view/system/switch-stock.js www/luci-static/resources/view/network/sr7110-nat-iptv.js; do
+    www/luci-static/resources/view/system/switch-stock.js \
+    www/luci-static/resources/view/network/sr7110-nat-iptv.js \
+    www/luci-static/resources/view/network/sr7110-speedtest.js; do
     test -s "$fs/$file" || { echo "Missing $file" >&2; exit 1; }
 done
 test -d "$fs/www/luci-static/resources/view/nikki"
@@ -63,10 +66,13 @@ done
 for service in sr7110-feature-guard turboacc; do
     test -x "$fs/etc/rc.d/S99$service"
 done
-for file in etc/init.d/sr7110-feature-guard usr/share/rpcd/ucode/sr7110_hw usr/share/rpcd/ucode/sr7110_system \
+for file in etc/init.d/sr7110-feature-guard etc/init.d/homebox etc/config/sr7110_speedtest \
+    usr/share/rpcd/ucode/sr7110_hw usr/share/rpcd/ucode/sr7110_system \
     usr/share/rpcd/ucode/sr7110_extra usr/libexec/zx279133-wan-ports usr/sbin/sr7110-switch-stock \
     etc/hotplug.d/iface/97-sr7110-offload www/luci-static/resources/view/status/include/15_sr7110_hw.js \
-    www/luci-static/resources/view/system/switch-stock.js www/luci-static/resources/view/network/sr7110-nat-iptv.js; do
+    www/luci-static/resources/view/system/switch-stock.js \
+    www/luci-static/resources/view/network/sr7110-nat-iptv.js \
+    www/luci-static/resources/view/network/sr7110-speedtest.js; do
     cmp "$repo/files/$file" "$fs/$file"
 done
 test -x "$fs/usr/sbin/sr7110-switch-stock"

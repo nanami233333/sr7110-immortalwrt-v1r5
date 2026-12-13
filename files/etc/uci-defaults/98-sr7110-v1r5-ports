@@ -26,10 +26,12 @@ uci commit system
 for f in \
 	/etc/board.json \
 	/etc/board.d/99-z-sr7110-physical-ports \
+	/etc/init.d/homebox \
 	/etc/init.d/sr7110-feature-guard \
 	/usr/libexec/zx279133-wan-ports \
 	/usr/share/rpcd/ucode/sr7110_extra \
 	/www/luci-static/resources/view/network/sr7110-nat-iptv.js \
+	/www/luci-static/resources/view/network/sr7110-speedtest.js \
 	/usr/share/rpcd/ucode/sr7110_hw \
 	/www/luci-static/resources/view/status/include/15_sr7110_hw.js
 do

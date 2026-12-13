@@ -200,6 +200,40 @@ apply_guard
         for port in ['lan-cpu0', 'lan-cpu2', 'spare']:
             self.assertEqual(final.count("'" + port + "'"), 1)
 
+    @unittest.skipUnless(shutil.which('bash'), 'bash unavailable')
+    def test_istoreos_staged_luci_menus(self):
+        tree = self.tmp / 'istoreos-mock'
+        (tree / 'package/base-files/files/etc/init.d').mkdir(parents=True)
+        (tree / '.config').write_text('CONFIG_TARGET_zte_zx279133_DEVICE_zte_zxslc-sr7110=y\n')
+        (tree / 'package/base-files/files/etc/init.d/done').write_text('\tmount_root done\n')
+        proc = subprocess.run(['bash', str(REPO / 'istoreos/stage.sh')],
+                              cwd=tree, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = tree / 'files'
+        acl_names = set()
+        for acl_file in (out / 'usr/share/rpcd/acl.d').glob('*.json'):
+            acl_names.update(json.loads(acl_file.read_text()).keys())
+        menu_files = list((out / 'usr/share/luci/menu.d').glob('*.json'))
+        self.assertTrue(menu_files)
+        for menu_file in menu_files:
+            menu = json.loads(menu_file.read_text())
+            for key, item in menu.items():
+                action = item.get('action', {})
+                atype = action.get('type')
+                apath = action.get('path')
+                if atype == 'view':
+                    self.assertTrue(
+                        (out / 'www/luci-static/resources/view' / f'{apath}.js').is_file(),
+                        f'{menu_file.name} ({key}) missing view {apath}.js')
+                elif atype == 'cbi':
+                    self.assertTrue(
+                        (out / 'usr/lib/lua/luci/model/cbi' / f'{apath}.lua').is_file(),
+                        f'{menu_file.name} ({key}) missing cbi {apath}.lua')
+                for acl in item.get('depends', {}).get('acl', []):
+                    self.assertIn(acl, acl_names, f'{menu_file.name} ({key}) missing ACL {acl}')
+        self.assertTrue((out / 'etc/config/sr7110_speedtest').is_file())
+        self.assertTrue((out / 'etc/init.d/homebox').is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

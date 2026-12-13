@@ -56,6 +56,6 @@ for broken in luci-app-weechat gst1-plugins-base dmapd gnunet gnunet-fuse gst1-l
     ./scripts/feeds uninstall "$broken" >/dev/null 2>&1 || true
 done
 make defconfig
-for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware iwinfo wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
+for pkg in istoreos-files luci-theme-argon luci-app-store firewall4 kmod-nft-offload kmod-mt7996e kmod-mt7992-23-firmware iwinfo iperf3 wpad-openssl ppp-mod-pppoe odhcp6c odhcpd-ipv6only yq sr7110-mihomo-squashfs nikki luci-app-nikki luci-i18n-nikki-zh-cn; do grep -Fx "CONFIG_PACKAGE_$pkg=y" .config; done
 grep -Fx CONFIG_USE_APK=y .config
 grep -Fx CONFIG_TARGET_zte_zx279133_DEVICE_zte_zxslc-sr7110=y .config
