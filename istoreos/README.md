@@ -1,6 +1,8 @@
 # SR7110 3B7 · iStoreOS 25.12 + ZX279133 NPU 移植
 
-本目录包含 iStoreOS 25.12 与 ZX279133 NPU 端口的完整构建、验证及 ROM 预集成脚本。V1R5 仍是当前已上机基线；本仓库不分发可直接刷写的整机包，切勿将裸 `rootfs.bin`、`Image`、模板 DTB 或普通 OpenWrt sysupgrade 文件交给原厂升级程序。
+[返回首页](../README.md) · [刷写与回退教程](../docs/FLASHING-GUIDE.md) · [Nikki 压缩核心指南](../nikki/README.md) · [准备](#准备) · [构建与验收结果](#离线构建与实机验收结果) · [NPU 验收](#npu-验收)
+
+本目录包含 iStoreOS 25.12 与 ZX279133 NPU 端口的完整构建、验证及 ROM 预集成脚本，已完成 SR7110 3B7 实机 B 槽冷启动验收（V1R5 仍是历史基线）。本仓库不分发可直接刷写的整机包，切勿将裸 `rootfs.bin`、`Image`、模板 DTB 或普通 OpenWrt sysupgrade 文件交给原厂升级程序。
 
 ## 准备
 

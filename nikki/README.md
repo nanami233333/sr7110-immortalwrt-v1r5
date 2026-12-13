@@ -1,6 +1,8 @@
 ﻿# Nikki 1.27.0 与 Mihomo Meta 1.19.35
 
-实机可写分区仅有 30 MiB。原始核心 57,139,464 字节，使用 XZ SquashFS 压缩后约 14.3 MiB。`/usr/bin/mihomo` 在首次运行时将核心只读挂载，再执行原始二进制。需要内核支持 loop、SquashFS XZ 和 `flock`。
+[返回首页](../README.md) · [iStoreOS 移植](../istoreos/README.md) · [刷写与回退教程](../docs/FLASHING-GUIDE.md)
+
+实机可写分区仅有 30 MiB。原始核心 57,139,464 字节，使用 4 KiB 块对齐的 1 MiB XZ SquashFS 压缩后约 14.3 MiB（构建时不加 `-nopad`，保证 `size % 4096 == 0` 以适配内核 `loop` 挂载）。`/usr/bin/mihomo` 封装脚本（[mihomo-wrapper.sh](../istoreos/mihomo-wrapper.sh)）在首次运行时通过 `flock -x` 并发加锁并将核心以 `loop,ro,nodev,nosuid` 只读挂载，再 `exec` 执行原始二进制。需要内核支持 loop、SquashFS XZ 和 `flock`。
 
 - **iStoreOS 25.12 端口**：已在只读 ROM 中预集成 `sr7110-mihomo-squashfs`、`nikki`、`luci-app-nikki`、`luci-i18n-nikki-zh-cn` 与 `yq`（不占用 30 MiB `/overlay` 空间），默认关闭以待用户导入配置后再启用。
 - **V1R5 现有设备**：安装后实机剩余约 10.7 MiB，订阅、Web UI 与规则库也会占用 `/overlay`，请参考文末 JFFS2 与 DNS 优化建议。
@@ -45,5 +47,5 @@ OPENWRT_DIR=/path/to/immortalwrt sh nikki/build-core.sh /path/to/nikki_aarch64_c
    - **原因**：开启 `fake_ip_cache` 时，`bbolt` 每次查询都会在 30 MiB SPI-NAND JFFS2 上同步刷盘 `cache.db`；在 `/overlay` 接近写满或在线下载 Web UI 产生残留 `downloadUI.tmp` 时极易阻塞。同时默认 `-t` 检查直接指向运行中的 `cache.db` 目录会触发文件锁等待。
    - **解决**：保持 `fake_ip_cache='0'`，将 `/etc/nikki/run/cache.db` 与 `/etc/nikki/run/ui` 软链到内存 `/tmp/nikki-run`（启动前清理 `downloadUI.tmp`），并将配置校验 `-t` 隔离到 `/var/run/nikki/test`（iStoreOS 端口的 `sr7110-nikki` 打包已默认集成该优化）。
 2. **`dial ... 1.0.0.1:853 / 8.8.8.8:53 ... operation was canceled`**：
-   - **原因**：订阅自带并发的 `dns.fallback` 与海外 DNS IP，配合 `fake-ip` + `respect-rules` 时，国内 DNS（约 20 ms）先返回后取消仍在经代理拨号的海外 DNS 请求。
-   - **解决**：启用 DNS 覆写并仅保留国内 DoH / UDP 上游（如 `223.5.5.5`、`119.29.29.29` / `https://223.5.5.5/dns-query`），移除 `dns.fallback`、`dns.fallback-filter` 与已废弃的 `global-client-fingerprint`。若配置未使用 `geosite` 数据库，保持 `dns_nameserver_policy='0'`。
+   - **原因**：订阅自带并发的 `dns.fallback` 与海外 DNS IP，配合 `fake-ip` + `respect-rules` 时，国内 DNS（约 20 ms）先返回后取消仍在经代理拨号的海外 DNS 请求；或所配国内公共 DNS 被上级路由/运营商屏蔽导致回退。
+   - **解决**：启用 DNS 覆写，移除 `dns.fallback`、`dns.fallback-filter` 与已废弃的 `global-client-fingerprint`，并仅保留**在路由器上经 `nslookup` 实测可达**的国内直连 DNS（部分网络会屏蔽 `223.5.5.5` 或 `119.29.29.29`，实测可选用 `180.76.76.76`、`114.114.114.114` 或上级网关 DNS）。若配置未使用 `geosite` 数据库，保持 `dns_nameserver_policy='0'`。

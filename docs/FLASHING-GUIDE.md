@@ -1,8 +1,8 @@
-# 中兴巡天 BE5100 Pro+（SR7110 / 3B7）V1R5 刷写教程
+# 中兴巡天 BE5100 Pro+（SR7110 / 3B7）B 槽刷写与回退教程
 
-[返回首页](../README.md) · [准备材料](#准备材料) · [连接电脑](#连接电脑) · [备份与切槽](#备份与切槽) · [原厂体检](#原厂体检) · [写入与回读](#写入与回读) · [冷启动验收](#冷启动验收) · [故障处理](#故障处理)
+[返回首页](../README.md) · [iStoreOS 移植](../istoreos/README.md) · [Nikki 指南](../nikki/README.md) · [准备材料](#准备材料) · [连接电脑](#连接电脑) · [备份与切槽](#备份与切槽) · [原厂体检](#原厂体检) · [写入与回读](#写入与回读) · [冷启动验收](#冷启动验收) · [故障处理](#故障处理)
 
-目标是保留原厂 A 槽，从原厂 A 运行配套 SSH 工具，将 ImmortalWrt 25.12.1 写入 B 槽。实机验证路径为旧版 ImmortalWrt B → 原厂 A → V1R5 B，设备已具备匹配的 B 前缀。全新原厂机还要完成首次适配检查。
+目标是保留原厂 A 槽，从原厂 A 运行配套 SSH 工具，将本机校准封装的 **iStoreOS 25.12 + ZX279133 NPU** 或 **ImmortalWrt 25.12.1 V1R5** 单文件整机包（`SR71WEB1`）写入 B 槽。实机已验证路径包括「旧版 B 槽 → 原厂 A → V1R5 B 槽」以及「V1R5 B 槽 → 原厂 A → iStoreOS 25.12 NPU B 槽」，设备均具备匹配的 B 前缀。全新原厂机还要完成首次适配检查。
 
 > [!WARNING]
 > 只适用于已确认的 **SR7110、3B7、128 MiB SPI-NAND** 布局。SR7115 或其他硬件版本请停止。写入可能导致设备无法启动。请先看完全文并准备恢复途径。不要在正在运行的 B 槽上覆盖 B，也不要把本教程的单文件包交给原厂升级页或 LuCI 的系统升级功能。
@@ -13,9 +13,8 @@
 |---|---|
 | 全新原厂机或原厂 A | 准备材料和有线连接，导出原厂配置，执行原厂体检和首次适配检查。无需执行 ImmortalWrt 回退命令。 |
 | 原厂 B | 用配套工具确认 `stock_b`，先按原厂支持的方式切回有效 A，再重新体检。 |
-| 旧版 ImmortalWrt B | **先离线验包并确认能重新登录原厂**，备份旧系统，再执行下文的 B → A 回退。 |
-| 已在 V1R5，只想安装 Nikki | 无需刷机。直接看 [Nikki 安装指南](../nikki/README.md)。 |
-| 当前是 V1R5 ImmortalWrt B 且想切到 iStoreOS 25.12 NPU | 先备份配置与本机 `SR71WEB1` 包（例如 `SR7110-WEB-3B7-iStoreOS-25.12-NPU-V1R1.bin`），按 `sr7110-switch-stock --confirm` 回到原厂 A 后再写入 B。注意 V1R5（`/overlay/.owrt`）与 iStoreOS（`/overlay/.isto`）共用 30 MiB `rootfs_data`，切系统前先确认剩余空间。 |
+| 旧版 B 槽（ImmortalWrt / iStoreOS）升级或互切 | **先离线验包并确认能重新登录原厂**，备份旧系统，再执行下文的 B → A 回退。注意 V1R5（`/overlay/.owrt`）与 iStoreOS（`/overlay/.isto`）共用 30 MiB `rootfs_data`，切换前请先核实剩余空间。 |
+| 已在 V1R5，只想安装 Nikki | 无需刷机。直接看 [Nikki 安装指南](../nikki/README.md)（iStoreOS 25.12 端口已在 ROM 中预集成 Nikki）。 |
 | 只想回原厂 | 完成备份和 B → A 回退，确认原厂 A 正常后停止。此操作不会恢复出厂设置或重建原厂 B。 |
 | 设备不启动、槽位未知、检测失败 | 跳到[故障处理](#故障处理)，不要尝试写入。 |
 
@@ -33,6 +32,7 @@
 ```powershell
 python .\cli.py --help
 python .\cli.py flash --help
+# 将下方文件名替换为你本机封装的 iStoreOS 25.12 NPU 或 V1R5 SR71WEB1 整机包
 $Bundle = (Resolve-Path '.\dist\final-release\SR7110-WEB-3B7-ImmortalWrt-25.12.1-V1R5.bin' -ErrorAction Stop).Path
 (Get-Item $Bundle).Length
 Get-FileHash -Algorithm SHA256 $Bundle
@@ -40,7 +40,7 @@ python .\cli.py validate --web-bundle $Bundle
 if ($LASTEXITCODE -ne 0) { throw '固件校验失败，停止操作' }
 ```
 
-本次实机包为 **26,476,624 字节**，SHA256 为 `eb7490dd5e688a215cc84dff56b62d79cba32f149f565c107e9e61763a661395`。该值只标识这一次私有构建。自行构建时改用自己的路径及可信构建清单，校准数据和构建时随机密码都会改变摘要。不要用别人的逐机镜像来凑出同一哈希。
+以历史 V1R5 实机私有构建包为例，大小为 **26,476,624 字节**，SHA256 为 `eb7490dd5e688a215cc84dff56b62d79cba32f149f565c107e9e61763a661395`。该值只标识那一次私有构建；刷写 iStoreOS 25.12 NPU 或自行构建时，请改用自己的路径及可信构建清单，逐机校准数据与构建时随机无线密码都会改变摘要。不要用别人的逐机镜像来凑出同一哈希。
 
 检查 `ok`、`kernel_match`、`rootfs_match` 均为 `true`，`errors` 为空，`profile_id` 为 `SR7110`。若加密内核无法验证，须先解决密钥或封装问题。不要放宽校验，也不要用自动搜索目录代替明确选包。
 
@@ -70,11 +70,11 @@ ping.exe -4 -S 192.168.5.2 -n 4 192.168.5.1
 
 登录原厂后台，导出原始配置并单独保管。继续[原厂体检](#原厂体检)。不要在原厂系统执行下一节的命令。
 
-### 当前是 ImmortalWrt B
+### 当前是 B 槽系统（iStoreOS / ImmortalWrt）
 
-1. 在 LuCI 的「系统 → 备份与升级」生成并下载配置备份。检查压缩包可打开，包含网络、无线、防火墙和 DHCP 等配置。另存自定义脚本、订阅、证书及其他未列入备份的文件，保留本机原始 B Header、前缀和旧版固件。将备份加密保存在电脑，禁止上传到 GitHub。
+1. 在 LuCI 的「系统 → 备份与升级」生成并下载配置备份，并先用 `df -h /overlay` 核实 30 MiB 共享分区剩余空间（iStoreOS 使用 `/overlay/.isto`，V1R5 使用 `/overlay/.owrt`）。检查压缩包可打开，包含网络、无线、防火墙和 DHCP 等配置。另存自定义脚本、订阅、证书及其他未列入备份的文件，保留本机原始 B Header、前缀和旧版固件。将备份加密保存在电脑，禁止上传到 GitHub。
 2. 确认原厂 A 完好且本机引导器已验证能在 B Header 无效时回退 A。检查原厂地址、原厂凭据和回退后的管理方式。运行在内存中的 SSH 服务会随重启消失。
-3. 以下命令仅在 **ImmortalWrt 路由器终端** 执行。先运行只读检查。
+3. 以下命令仅在 **B 槽路由器终端（iStoreOS / ImmortalWrt）** 执行。先运行只读检查。
 
 ```sh
 cat /proc/mtd
@@ -158,7 +158,7 @@ foreach ($Name in 'tags.bin','wifi.bin','slotA-header.bin','orig-b-prefix.bin','
 
 ## 写入与回读
 
-图形界面和命令行二选一，切勿先后各刷一次。图形版进入「固件选择与一键刷写」，指定已校验的 V1R5 单文件包，选择完整写入、保留 Plugin、启用刷前备份。先勾选 Dry-Run，确认预演成功后再取消勾选并正式确认。命令行按下面两段分步执行。
+图形界面和命令行二选一，切勿先后各刷一次。图形版进入「固件选择与一键刷写」，指定已校验的 `SR71WEB1` 单文件包，选择完整写入、保留 Plugin、启用刷前备份。先勾选 Dry-Run，确认预演成功后再取消勾选并正式确认。命令行按下面两段分步执行。
 
 ### 第一步，只做预演
 
@@ -188,10 +188,11 @@ if ($LASTEXITCODE -ne 0) { throw '未确认刷写成功，保持供电并检查�
 
 1. 保持 LAN2 连接，拔掉路由器电源 **8～10 秒**，松开所有按键后重新上电。等 2～3 分钟。首次初始化期间网卡可能短暂断开再协商，先不要恢复出厂设置。
 2. 在电脑访问 [LuCI 管理页](http://192.168.5.1/)。若保留了旧配置，以原管理地址为准。设置强管理员密码，核对无线加密和密码。只恢复缺失的配置，避免用旧备份整包覆盖新版网口和无线配置。保留 Plugin 不能保证所有应用和设置都能自动沿用。
-3. 在路由器终端执行下列只读检查。内核版本本身不足以判断是否启动了 V1R5，应同时核对 ROM 迁移文件和设备树节点。
+3. 在路由器终端执行下列只读检查。内核版本本身不足以判断是否启动了预期 B 槽版本，应同时核对挂载路径（iStoreOS 为 `/overlay/.isto`、V1R5 为 `/overlay/.owrt`）、ROM 迁移文件、设备树节点与硬件遥测接口。
 
 ```sh
 uname -r
+mount | grep -E 'overlay|rootfs_data'
 ls /rom/etc/uci-defaults/98-sr7110-v1r5-ports
 ls -d /proc/device-tree/soc/gpio@10d10040/external-phy-enable
 ls /sys/class/net/br-lan/brif
@@ -200,6 +201,7 @@ ip -br link
 iw dev
 ubus call hostapd.phy0.0-ap0 get_status
 ubus call hostapd.phy0.1-ap0 get_status
+ubus call luci.sr7110-hw status
 df -h /overlay
 dmesg | grep -Ei 'NETDEV WATCHDOG|R891_COPPER|bmcr=0xffff|PLL status|CDR lock'
 ```
@@ -214,7 +216,7 @@ Get-NetIPConfiguration -InterfaceAlias '以太网'
 ```
 
 5. 逐口换线测试。LAN1 对应 `eth0`，LAN2 对应 `lan-cpu2`，LAN3 对应 `lan-cpu0`。每次确认电脑能获取地址、以有线地址为源 ping 通网关并实际传输文件。路由器上用 `ip -s link show dev eth0` 等检查收发计数是否增加。2.5 Gbps 协商值不代表实际吞吐。物理 WAN 对应 `lan1`，应接独立上级网络，确认 WAN 获得地址且默认路由确实经有线 WAN，避免把无线中继的联网结果当成 WAN 通过。
-6. 确认两个 AP 均为 `ENABLED`。默认 5 GHz 为 CN 149、80 MHz。设置 5 GHz 中继后 AP 信道会跟随上级，本机实测为 157。复核 `ifstatus wwan`、`ip route show default`、`nslookup openwrt.org`，再从客户端验证上网。最后按需[安装 Nikki](../nikki/README.md)。
+6. 确认两个 AP 均为 `ENABLED`。默认 5 GHz 为 CN 149、80 MHz。设置 5 GHz 中继后 AP 信道会跟随上级，本机实测为 157。复核 `ifstatus wwan`、`ip route show default`、`nslookup openwrt.org`，再从客户端验证上网。iStoreOS 端口已预装简体中文 Argon 与 Nikki（默认关闭），可按需启用并参考 [Nikki 指南](../nikki/README.md) 与 [NPU 验收步骤](../istoreos/README.md#npu-验收)；V1R5 现有设备如需安装 Nikki，直接参考 [Nikki 安装指南](../nikki/README.md)。
 
 ## 故障处理
 
