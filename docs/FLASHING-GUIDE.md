@@ -24,7 +24,10 @@
 2. 准备完整配套 `SR7110-SSH-Flasher` 工具：
    - **Windows 桌面 / 单文件免安装版（推荐）**：前往 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 下载 **`SR7110-SSH-Flasher.exe`**（`18,411,812` 字节，SHA256: `04d4eccbedf3c8afc05d7aba8351e3d36bbb6f456766788376bc0b2b1af0fc85`），下载后务必用 `Get-FileHash -Algorithm SHA256 .\SR7110-SSH-Flasher.exe` 核对一致。下文所有 `python .\cli.py ...` 命令行示例同样可直接替换为 `.\SR7110-SSH-Flasher.exe --cli ...` 执行。
    - **源码运行 / 自行打包**：详见仓库 [工具源码目录](../tools/sr7110-ssh-flasher/README.md)（`app_gui.py`、`cli.py`、`build.ps1`；旧版工具缺少下述命令或校验时请停止）。
-3. 准备针对本机生成且已验证的 `SR71WEB1` 单文件包，保留配套清单、原始 B 前缀和可恢复的旧版包。[GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 仅分发刷机工具 `SR7110-SSH-Flasher.exe` 与 Nikki 压缩核心 APK，不分发可直接刷写的整机固件包。GitHub 自动生成的源码压缩包、APK、裸 `Image`、DTB、`.raw` 和单独的 B Header 均不能代替这里的单文件包。
+3. 准备针对 `SR7110 / 3B7` 已验证的 `SR71WEB1` 单文件包，保留配套清单、原始 B 前缀和可恢复的旧版包。可以直接从 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 下载已通过验包的预编译固件：
+   - **iStoreOS 25.12 + NPU（推荐，V1R4）**：`SR7110-WEB-3B7-iStoreOS-25.12-NPU-V1R4.bin`（`38,797,392` 字节，SHA256: `905ba607f0c5af05a4c4cf1e63782114d150a63984b377a050b74aed7c213bba`，首次启动 `root` 空密码且无线密码随机生成，请冷启动后用网线连 LAN1/LAN2 登录 `http://192.168.5.1/` 设置密码）
+   - **ImmortalWrt 25.12.1（历史基线，V1R5）**：`SR7110-WEB-3B7-ImmortalWrt-25.12.1-V1R5.bin`（`26,476,624` 字节，SHA256: `eb7490dd5e688a215cc84dff56b62d79cba32f149f565c107e9e61763a661395`）
+   - 若自行从源码编译封装，请仅使用本机校准包并核对自建清单。GitHub 自动生成的源码压缩包、APK、裸 `Image`、DTB、`.raw` 和单独的 B Header 均不能代替这里的 `SR71WEB1` 单文件包；**严禁将任何 `SR71WEB1` `.bin` 交给原厂网页升级或 LuCI `sysupgrade`**。
 4. 若只有源码，先看[首次适配与封装](#首次适配与封装)。没有本机校准数据、匹配包或完整工具时，**不要先擦掉正在工作的 B 槽头**。
 
 ### 离线验包
@@ -32,17 +35,22 @@
 以下命令在 Windows PowerShell 中运行。先进入完整工具目录 `tools\sr7110-ssh-flasher`。本次构建文件位于该目录的 `dist\final-release`。整篇命令分步执行，不要把全部代码块串成无人值守脚本。
 
 ```powershell
+# 若使用独立下载的 EXE，可将 python .\cli.py 替换为 .\SR7110-SSH-Flasher.exe --cli
 python .\cli.py --help
 python .\cli.py flash --help
-# 将下方文件名替换为你本机封装的 iStoreOS 25.12 NPU 或 V1R5 SR71WEB1 整机包
-$Bundle = (Resolve-Path '.\dist\final-release\SR7110-WEB-3B7-ImmortalWrt-25.12.1-V1R5.bin' -ErrorAction Stop).Path
+# 以 iStoreOS 25.12 NPU V1R4 为例（若刷 V1R5 请改对应文件名）
+$Bundle = (Resolve-Path '.\SR7110-WEB-3B7-iStoreOS-25.12-NPU-V1R4.bin' -ErrorAction Stop).Path
 (Get-Item $Bundle).Length
 Get-FileHash -Algorithm SHA256 $Bundle
 python .\cli.py validate --web-bundle $Bundle
 if ($LASTEXITCODE -ne 0) { throw '固件校验失败，停止操作' }
 ```
 
-以历史 V1R5 实机私有构建包为例，大小为 **26,476,624 字节**，SHA256 为 `eb7490dd5e688a215cc84dff56b62d79cba32f149f565c107e9e61763a661395`。该值只标识那一次私有构建；刷写 iStoreOS 25.12 NPU 或自行构建时，请改用自己的路径及可信构建清单，逐机校准数据与构建时随机无线密码都会改变摘要。不要用别人的逐机镜像来凑出同一哈希。
+Release 中预编译包的权威校验摘要如下（均匹配 `SR7110 / 3B7` Web B 前缀 CRC32 `805b36c3`）：
+- `SR7110-WEB-3B7-iStoreOS-25.12-NPU-V1R4.bin`：**38,797,392 字节**，SHA256: `905ba607f0c5af05a4c4cf1e63782114d150a63984b377a050b74aed7c213bba`
+- `SR7110-WEB-3B7-ImmortalWrt-25.12.1-V1R5.bin`：**26,476,624 字节**，SHA256: `eb7490dd5e688a215cc84dff56b62d79cba32f149f565c107e9e61763a661395`
+
+自行构建时请改用自己的路径及可信构建清单，逐机校准数据与构建时随机无线密码都会改变摘要。不要用别人的逐机镜像来凑出同一哈希。
 
 检查 `ok`、`kernel_match`、`rootfs_match` 均为 `true`，`errors` 为空，`profile_id` 为 `SR7110`。若加密内核无法验证，须先解决密钥或封装问题。不要放宽校验，也不要用自动搜索目录代替明确选包。
 
