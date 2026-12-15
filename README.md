@@ -2,7 +2,7 @@
 
 [项目概览](#项目概览与版本定位) · [硬件规格与验证状态](#硬件规格与实机验证矩阵) · [架构与技术说明](#系统架构与核心技术说明) · [目录结构](#仓库目录结构与分发边界) · [完整教程](#完整端到端教程) · [故障排查](#工程质量门禁与故障排查) · [许可说明](LICENSE)
 
-**专题文档**：[iStoreOS 25.12 + ZX279133 NPU 构建指南](istoreos/README.md) · [安全刷写与回退教程](docs/FLASHING-GUIDE.md) · [Nikki 1.27.0 与压缩核心指南](nikki/README.md)
+**专题文档**：[iStoreOS 25.12 + ZX279133 NPU 构建指南](istoreos/README.md) · [安全刷写与回退教程](docs/FLASHING-GUIDE.md) · [Nikki 1.27.0 与压缩核心指南](nikki/README.md) · [下载刷机工具 EXE (Releases)](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest)
 
 面向 **中兴巡天 BE5100 Pro+（`ZXSLC SR7110`，硬件版本 `3B7`，SoC `ZX279133`，128 MiB SPI-NAND）** 的完整板级源码、设备树、驱动补丁、预集成套件与自动化验证仓库。基于 [zte-5100pro-](https://github.com/nanami233333/zte-5100pro-/tree/e4457576d95c33e7b7a55bf8d12b18653bbd48b1) 与本地演进构建，内核为 **Linux 6.18.38**，采用 **原厂 A 槽保留 + B 槽双系统 + 共享 `rootfs_data` 子目录隔离** 架构，同时支持：
 
@@ -12,7 +12,7 @@
 > [!WARNING]
 > **硬件范围与安全红线**：
 > 1. 仅适用于已核实的 **SR7110 / 硬件版本 3B7 / 128 MiB SPI-NAND** 分区布局；**SR7115** 或其他硬件版本请勿套用。
-> 2. 本仓库**仅分发源码、设备树模板、补丁与验证脚本**，不提供可直接刷写的整机固件、原厂 PPU 微码、引导程序、完整刷机工具或逐机射频校准数据。
+> 2. 本仓库**源码树仅分发代码、设备树模板、补丁与验证脚本**，预编译的 Windows 一键刷机桌面工具 `SR7110-SSH-Flasher.exe` 与 Nikki 压缩核心 APK 在 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 独立分发；任何路径均不提供可直接刷写的整机固件、原厂 PPU 微码或逐机射频校准数据。
 > 3. **严禁**将裸 `Image`、`rootfs.bin`、设备树模板、APK 或普通 OpenWrt `sysupgrade` 包交给原厂网页升级或 LuCI 系统升级；**严禁**混用其他路由器的 `wifi` 校准分区、EEPROM、密钥或分区备份。
 
 ---
@@ -200,10 +200,11 @@ SR7110 的可写持久化分区 `mtd8` 仅 30 MiB 且与原厂 `Plugin` 共用�
 | [nikki/](nikki/) | 面向 V1R5 现有设备的 Nikki 1.27.0 压缩核心安装指南与重打包脚本（`build-core.sh`） |
 | [scripts/](scripts/) | 本地静态审计（`check_port.py`）、覆盖层安全部署（`apply_overlay.sh`）、LZMA FIT 封装与地址校验（`mkfit_lzma.py`、`validate_fit.py`）、单元测试（`test_port.py`、`test_npu.py`） |
 | [src/ledgpio/](src/ledgpio/) | 原厂风格 GPIO 指示灯工具源码（`ledgpio.c`） |
-| [tools/sr7110-ssh-flasher/native/](tools/sr7110-ssh-flasher/native/) | 原生 ARM64 B 槽写入与回读核心源码（`sr7110_flash_b.c`，供安全审阅） |
+| [tools/sr7110-ssh-flasher/](tools/sr7110-ssh-flasher/) | 完整桌面/CLI 一键解锁、采集、封装与 B 槽写入工具源码（`app_gui.py`、`cli.py`、`native/sr7110_flash_b.c`、35 项单元测试）；Windows 独立单文件 `SR7110-SSH-Flasher.exe` 于 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 分发 |
+| [tools/taier-speedtest/](tools/taier-speedtest/) | 纯 Go 实现的中国信通院全球网测客户端源码（供 `sr7110-speedtest` 交叉编译使用） |
 | [docs/](docs/) | 完整端到端刷写、备份、切槽与故障处理手册（[FLASHING-GUIDE.md](docs/FLASHING-GUIDE.md)） |
 
-**仓库明确不包含（且严禁提交）的内容**：完整上游 iStoreOS / ImmortalWrt 构建树、原厂 PPU 微码二进制（`mcode_mtk7992.bin` / `mcode_intel.bin`）、U-Boot 引导程序、完整 `SR7110-SSH-Flasher` 发行包、逐机 `wifi` 分区与 `mt7992-eeprom.bin`、可直接刷写的 `.bin`/`.itb` 固件、任何路由器密码/无线密钥/SSH 私钥/代理订阅节点信息。
+**Git 源码库明确不包含（且严禁提交）的内容**：完整上游 iStoreOS / ImmortalWrt 构建树、已编译的 `.exe` / `.apk` / U-Boot `.bin` 二进制文件（其中桌面工具 `SR7110-SSH-Flasher.exe` 与压缩核心 APK 在 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 独立分发）、原厂 PPU 微码（`mcode_mtk7992.bin` / `mcode_intel.bin`）、逐机 `wifi` 分区与 `mt7992-eeprom.bin`、可直接刷写的 `.bin`/`.itb` 固件、任何路由器密码/无线密钥/SSH 私钥/代理订阅节点信息。
 
 ---
 

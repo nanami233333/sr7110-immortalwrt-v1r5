@@ -21,8 +21,10 @@
 ## 准备材料
 
 1. 准备稳定电源、Windows 电脑、网线、足够的本地备份空间。记录机身型号、硬件版本、原厂软件和 Boot 版本。确认有本机原厂管理权限、合法的管理员 SSH 登录方式和经过验证的恢复方案。只有网页登录权限时，先向设备管理员或厂商取得支持的维护方式。
-2. 准备完整配套 `SR7110-SSH-Flasher` 工具。图形版使用 `SR7110-SSH-Flasher.exe`，命令行使用包含 `cli.py`、配套 Python 模块、模型资料及 ARM64 原生工具的完整开发目录。命令示例以本次实机所用工具版本为准。**本仓库只收录部分源码**，不含该完整工具。旧版工具缺少下述命令或校验时请停止。
-3. 准备针对本机生成且已验证的 `SR71WEB1` 单文件包，保留配套清单、原始 B 前缀和可恢复的旧版包。当前 [Release](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/tag/v1r5) 仅附带 Nikki 压缩核心 APK。GitHub 自动生成的源码压缩包、APK、裸 `Image`、DTB、`.raw` 和单独的 B Header 均不能代替这里的单文件包。
+2. 准备完整配套 `SR7110-SSH-Flasher` 工具：
+   - **Windows 桌面 / 单文件免安装版（推荐）**：前往 [GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 下载 **`SR7110-SSH-Flasher.exe`**（`18,411,812` 字节，SHA256: `04d4eccbedf3c8afc05d7aba8351e3d36bbb6f456766788376bc0b2b1af0fc85`），下载后务必用 `Get-FileHash -Algorithm SHA256 .\SR7110-SSH-Flasher.exe` 核对一致。下文所有 `python .\cli.py ...` 命令行示例同样可直接替换为 `.\SR7110-SSH-Flasher.exe --cli ...` 执行。
+   - **源码运行 / 自行打包**：详见仓库 [工具源码目录](../tools/sr7110-ssh-flasher/README.md)（`app_gui.py`、`cli.py`、`build.ps1`；旧版工具缺少下述命令或校验时请停止）。
+3. 准备针对本机生成且已验证的 `SR71WEB1` 单文件包，保留配套清单、原始 B 前缀和可恢复的旧版包。[GitHub Releases](https://github.com/nanami233333/sr7110-immortalwrt-v1r5/releases/latest) 仅分发刷机工具 `SR7110-SSH-Flasher.exe` 与 Nikki 压缩核心 APK，不分发可直接刷写的整机固件包。GitHub 自动生成的源码压缩包、APK、裸 `Image`、DTB、`.raw` 和单独的 B Header 均不能代替这里的单文件包。
 4. 若只有源码，先看[首次适配与封装](#首次适配与封装)。没有本机校准数据、匹配包或完整工具时，**不要先擦掉正在工作的 B 槽头**。
 
 ### 离线验包

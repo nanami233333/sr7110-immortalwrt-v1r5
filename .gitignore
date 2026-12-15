@@ -1,4 +1,5 @@
 *.bin
+*.exe
 *.pem
 *.key
 *.apk
@@ -12,6 +13,7 @@
 *.raw
 *.pyc
 __pycache__/
+tools/sr7110-ssh-flasher/assets/sr7110_flash_b
 backups/
 private/
 build/

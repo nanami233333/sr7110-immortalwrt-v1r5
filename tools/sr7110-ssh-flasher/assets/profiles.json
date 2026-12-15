@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "notes": "Registry of SR7110 (巡天 BE5100 Pro+) / SR7115 (晴天 BE5100 Pro+) stock profiles. Add verified prefix_crc32, optional 16-byte AES-128-ECB key (32 hex chars) if stock U-Boot requires encrypted FIT, and Web U-Boot prefix filenames.",
+  "profiles": [
+    {
+      "id": "SR7110",
+      "label": "ZTE 巡天 BE5100 Pro+ (ZXSLC SR7110 V1.0.0.3B7.8000)",
+      "board_magic": "ZXSLC SR7110",
+      "soft_version": "V1.0.0.3B7.8000",
+      "prefix_crc32": "805b36c3",
+      "stock_off_header": "0x022e0000",
+      "stock_off_rootfs": "0x00640000",
+      "stock_len_rootfs": "0x01ca0000",
+      "aes_key_hex": "53523731313063336536326262313436",
+      "web_uboot_file": "UBOOT-B-PREFIX-WEB-SR7110-3B7.bin"
+    },
+    {
+      "id": "SR7115",
+      "label": "ZTE 晴天 BE5100 Pro+ (ZXSLC SR7115)",
+      "board_magic": "ZXSLC SR7115",
+      "soft_version": "",
+      "prefix_crc32": "",
+      "stock_off_header": "",
+      "stock_off_rootfs": "",
+      "stock_len_rootfs": "",
+      "aes_key_hex": "",
+      "web_uboot_file": ""
+    }
+  ]
+}

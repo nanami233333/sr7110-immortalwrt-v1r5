@@ -70,7 +70,11 @@ def main():
                 run(['sh', '-n', str(path)], str(rel))
                 counts['shell'] += 1
 
-    native = ['src/ledgpio/ledgpio.c', 'tools/sr7110-ssh-flasher/native/sr7110_flash_b.c']
+    native = [
+        'src/ledgpio/ledgpio.c',
+        'tools/sr7110-ssh-flasher/native/sr7110_flash_b.c',
+        'tools/sr7110-ssh-flasher/tests/test_native.c',
+    ]
     if shutil.which('gcc'):
         for rel in native:
             run(['gcc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-fsyntax-only', str(repo / rel)], rel)
